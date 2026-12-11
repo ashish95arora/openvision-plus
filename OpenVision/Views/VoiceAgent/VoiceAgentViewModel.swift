@@ -21,12 +21,15 @@ final class VoiceAgentViewModel: ObservableObject {
     let geminiVision = GeminiVisionService.shared
     let geminiLive = GeminiLiveService.shared
     let openAIRealtime = OpenAIRealtimeService.shared
+    let grokRealtime = GrokRealtimeService.shared
     let ttsService = TTSService.shared
     let soundService = SoundService.shared
     let audioCapture = AudioCaptureService()
     let audioPlayback = AudioPlaybackService()
     let sessionRecorder = SessionRecorder.shared
     let meetingNotes = MeetingNotesController.shared
+    let agentBridge = AgentBridgeService.shared
+    let relayClient = RelayClient.shared
 
     // MARK: - Published UI state
 
@@ -128,6 +131,16 @@ final class VoiceAgentViewModel: ObservableObject {
         setupGlassesCallbacks()
         setupMeetingNotesCallbacks()
         preloadLocalModelIfNeeded()
+
+        // Start location service for location awareness
+        if settingsManager.settings.locationEnabled {
+            LocationService.shared.requestPermission()
+            Task { await LocationService.shared.fetchLocationIfNeeded() }
+        }
+
+        // Setup Grok Realtime callbacks
+        setupGrokRealtimeCallbacks()
+
         // Resume wake-word listening when returning to this screen. onDisappear stops it
         // (e.g. when navigating to Settings), and the one-time .task doesn't re-run on return —
         // so without this, the wake word stayed dead until you tapped the mic button.
@@ -138,6 +151,33 @@ final class VoiceAgentViewModel: ObservableObject {
 
     func onDisappear() {
         voiceCommandService.stopListening()
+        // Stop relay client when leaving the main screen
+        relayClient.stopListening()
+    }
+
+    private func setupGrokRealtimeCallbacks() {
+        grokRealtime.onAgentMessage = { [weak self] message in
+            guard let self else { return }
+            self.aiTranscript = message
+        }
+        grokRealtime.onAudioReceived = { [weak self] data in
+            self?.audioPlayback.playAudio(data: data)
+        }
+        grokRealtime.onProcessingChanged = { [weak self] isProcessing in
+            guard let self else { return }
+            if isProcessing {
+                self.agentState = .thinking
+            } else if self.isSessionActive {
+                self.agentState = .listening
+            }
+        }
+        grokRealtime.onDisconnected = { [weak self] in
+            guard let self else { return }
+            if self.isSessionActive && self.settingsManager.settings.aiBackend == .grok {
+                // Fall back to text mode
+                self.speakResponse("Realtime disconnected. Falling back to text mode.")
+            }
+        }
     }
 
     // MARK: - Observed state changes (forwarded from the view's onChange hooks)
@@ -431,6 +471,8 @@ final class VoiceAgentViewModel: ObservableObject {
             case .geminiLive:
                 await GeminiLiveService.shared.disconnect()
             case .openAI, .grok:
+                // Disconnect Grok Realtime if it was active
+                await grokRealtime.disconnect()
                 break   // stateless HTTP — nothing to disconnect
             case .hermes:
                 // Stop the gateway turn too, or the next request finds it still running.
@@ -494,7 +536,9 @@ final class VoiceAgentViewModel: ObservableObject {
             switch settingsManager.settings.aiBackend {
             case .openClaw: await OpenClawService.shared.interrupt()
             case .geminiLive: await GeminiLiveService.shared.interrupt()
-            case .openAI, .grok: break   // single request/response — nothing to interrupt
+            case .openAI, .grok:
+                await grokRealtime.interrupt()
+                break   // single request/response — nothing to interrupt
             case .hermes: await HermesGatewayClient.shared.interrupt()   // no-op in API-key mode
             case .appleFoundation: AppleFoundationService.shared.interrupt()
             case .localGemma: GemmaLocalService.shared.interrupt()
@@ -903,6 +947,13 @@ final class VoiceAgentViewModel: ObservableObject {
     private func sendCommand(_ command: String) async {
         let lowerCommand = command.lowercased()
 
+        // Check for Agent Bridge commands FIRST (outbound webhook)
+        if await agentBridge.handleCommand(command) {
+            // Notify relay client that a bot command was sent (extends listening window)
+            relayClient.onBotCommandSent()
+            return
+        }
+
         // "Start taking notes": handled here, before any backend, so it works the same everywhere.
         if MeetingNotesLogic.isStartCommand(command) {
             await startMeetingNotes()
@@ -1047,6 +1098,12 @@ final class VoiceAgentViewModel: ObservableObject {
         // (localLLM, supportsImageInput) decide the path, not concrete service types.
         let backend = AIBackendRegistry.backend(for: settingsManager.settings.aiBackend)
         do {
+            // Handle Grok Realtime voice mode
+            if settingsManager.settings.aiBackend == .grok && settingsManager.settings.grokRealtimeEnabled {
+                await startGrokRealtimeMode()
+                return
+            }
+
             if let llm = backend.localLLM {
                 // On-device routing brain (Gemma / Apple Intelligence): one generation that
                 // routes faces, web search, native tools, or answers.
@@ -1244,6 +1301,96 @@ final class VoiceAgentViewModel: ObservableObject {
 
         // Announce to user
         ttsService.speak("Live video mode active")
+    }
+
+    /// Start Grok Realtime voice mode (continuous multi-turn voice via WebSocket)
+    private func startGrokRealtimeMode() async {
+        guard !isLiveVideoMode else {
+            print("[VoiceAgent] Already in live video mode")
+            return
+        }
+
+        guard glassesManager.isRegistered else {
+            ttsService.speak("Please connect your glasses first")
+            return
+        }
+
+        print("[VoiceAgent] Starting Grok Realtime voice mode...")
+
+        // Stop VoiceCommandService - Grok Realtime handles audio directly
+        voiceCommandService.stopListening()
+
+        // Stop TTS if speaking
+        ttsService.stop()
+        NeuralSpeech.stopAll()
+
+        // Configure audio for Grok Realtime (24kHz PCM16)
+        audioCapture.targetSampleRate = 24000
+        audioPlayback.inputSampleRate = 24000
+
+        // Start glasses streaming
+        if !glassesManager.isStreaming {
+            await glassesManager.startStreaming()
+        }
+
+        // Update GrokRealtime settings
+        grokRealtime.updateIdleTimeout(settingsManager.settings.grokRealtimeIdleTimeout)
+        grokRealtime.updateEndPhrases(["thanks elon", "thank you elon", "stop", "goodbye elon", "bye elon"])
+        grokRealtime.updateWakeWord("elon")
+
+        // Connect to Grok Realtime
+        do {
+            try await grokRealtime.connect()
+        } catch {
+            errorMessage = "Failed to connect to Grok Realtime: \(error.localizedDescription)"
+            // Cleanup
+            if glassesManager.isStreaming {
+                await glassesManager.stopStreaming()
+            }
+            do {
+                try voiceCommandService.startListening()
+                voiceCommandService.enterConversationMode()
+            } catch {
+                print("[VoiceAgent] Failed to restart voice commands: \(error)")
+            }
+            return
+        }
+
+        // Setup audio capture → Grok Realtime
+        audioCapture.onAudioCaptured = { [weak self] data in
+            Task { @MainActor in
+                await self?.grokRealtime.sendAudio(data)
+            }
+        }
+
+        // Setup audio playback
+        do {
+            try audioPlayback.setup()
+        } catch {
+            print("[VoiceAgent] Failed to setup audio playback: \(error)")
+        }
+
+        // Start audio capture
+        do {
+            try audioCapture.startCapture()
+        } catch {
+            errorMessage = "Failed to start audio capture: \(error.localizedDescription)"
+            await grokRealtime.disconnect()
+            voiceCommandService.enterConversationMode()
+            return
+        }
+
+        // Setup video frame routing to Grok Realtime (if it supports video)
+        // Note: Current Grok Realtime API may not support video frames yet
+        // glassesManager.onVideoFrame = { [weak self] image in ... }
+
+        isLiveVideoMode = true
+        agentState = .liveVideo
+
+        print("[VoiceAgent] ✓ Grok Realtime voice mode active")
+
+        // Announce to user
+        ttsService.speak("Grok voice mode active")
     }
 
     /// Resolve which live-video backend to use, or nil if none is configured.
@@ -1671,6 +1818,9 @@ final class VoiceAgentViewModel: ObservableObject {
 
         // Stop audio playback
         audioPlayback.teardown()
+
+        // Disconnect Grok Realtime if active
+        await grokRealtime.disconnect()
 
         // Disconnect the active live backend (Gemini or OpenAI Realtime)
         await activeLiveService?.disconnect()
@@ -2443,11 +2593,20 @@ final class VoiceAgentViewModel: ObservableObject {
         // mark comes from the engine itself when sound actually starts; marking it here excluded
         // synthesis time, making TTS TTFB structurally zero and perceived latency optimistic.
         MetricsCollector.shared.markTTSRequested()
+
+        // Apply voice brevity sanitization if enabled
+        let finalText: String
+        if settingsManager.settings.voiceBrevityEnabled {
+            finalText = VoiceBrevity.sanitize(text)
+        } else {
+            finalText = text
+        }
+
         // A neural voice (Kokoro on-device; Grok, OpenAI cloud) when selected + ready; otherwise Apple's.
         if let neuralTTS {
-            Task { await neuralTTS.speak(text) }
+            Task { await neuralTTS.speak(finalText) }
         } else {
-            ttsService.speak(text)
+            ttsService.speak(finalText)
         }
     }
 

@@ -1,8 +1,10 @@
 // OpenVision - GrokService.swift
 // Cloud backend for xAI Grok — with an xAI API key or a SuperGrok subscription sign-in.
 //
-// Grok's public API (api.x.ai/v1) is OpenAI-compatible Chat Completions, so the conversation,
-// photos, web search and native tools all come from CloudChat; this file only adds auth.
+// Grok's public API (api.x.ai/v1) supports both Chat Completions and Responses API.
+// The Responses API provides server-side web_search and x_search tools for real-time info.
+// This service uses the Responses API by default (with server-side tools) and falls back
+// to Chat Completions if needed.
 //
 // SuperGrok sign-in reuses the Grok CLI's public OAuth client (loopback redirect on
 // 127.0.0.1:56121, endpoints from auth.x.ai's OIDC discovery). Its `api:access` scope makes the
@@ -47,6 +49,8 @@ final class GrokService: ObservableObject {
 
     @Published private(set) var isConnected = false
 
+    private let responsesService = GrokResponsesService.shared
+
     private var settings: AppSettings { SettingsManager.shared.settings }
 
     private init() {}
@@ -54,10 +58,12 @@ final class GrokService: ObservableObject {
     /// Lightweight "connect": stateless HTTP, so just validate config.
     func connect() async throws {
         guard settings.isGrokConfigured else { throw GrokError.notConfigured }
+        try await responsesService.connect()
         isConnected = true
     }
 
     /// Send a prompt (optionally with an image) and deliver the reply via `onAgentMessage`.
+    /// Uses the Responses API with server-side web_search and x_search tools.
     func sendMessage(_ text: String, imageData: Data? = nil) async throws {
         guard settings.isGrokConfigured else { throw GrokError.notConfigured }
         // Record the utterance for the tool registry's relative-time guard.
@@ -66,20 +72,7 @@ final class GrokService: ObservableObject {
         onProcessingChanged?(true)
         defer { onProcessingChanged?(false) }
 
-        let model = settings.grokModel.isEmpty ? Self.defaultModel : settings.grokModel
-        let reply = try await CloudChat.chatCompletionsReply(
-            text: text, imageData: imageData, model: model, label: "Grok"
-        ) { body in
-            try await Self.send { bearer in
-                var request = URLRequest(url: URL(string: "\(Self.baseURL)/chat/completions")!)
-                request.httpMethod = "POST"
-                request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-                request.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization")
-                request.httpBody = body
-                request.timeoutInterval = 60
-                return request
-            }
-        }
+        let reply = try await responsesService.sendMessage(text, imageData: imageData)
         ConversationContext.shared.record(user: text, assistant: reply)
         onAgentMessage?(reply)
     }
@@ -88,16 +81,7 @@ final class GrokService: ObservableObject {
 
     /// Chat models the account can use.
     static func fetchModels() async throws -> [String] {
-        let (data, response) = try await send { bearer in
-            var request = URLRequest(url: URL(string: "\(baseURL)/models")!)
-            request.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization")
-            request.timeoutInterval = 20
-            return request
-        }
-        guard (response as? HTTPURLResponse).map({ (200...299).contains($0.statusCode) }) == true else {
-            throw CloudChatError.api("Grok", CloudChat.errorMessage(from: data) ?? "couldn't load models")
-        }
-        return parseModels(data)
+        return try await GrokResponsesService.fetchModels()
     }
 
     nonisolated static func parseModels(_ data: Data) -> [String] {

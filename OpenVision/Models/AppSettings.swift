@@ -158,6 +158,27 @@ enum TTSEngineType: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+/// Relay listening mode for inbound agent messages.
+enum RelayListeningMode: String, Codable, CaseIterable, Identifiable {
+    /// Listen for 10 minutes after a bot command (default - stays within free tiers)
+    case afterBotCommand = "after_bot_command"
+    /// Always listen (higher usage)
+    case alwaysOn = "always_on"
+    var id: String { rawValue }
+    var displayName: String {
+        switch self {
+        case .afterBotCommand: return "After Bot Command (10 min)"
+        case .alwaysOn: return "Always On"
+        }
+    }
+    var description: String {
+        switch self {
+        case .afterBotCommand: return "Listen for replies for 10 minutes after sending a command to a bot. Stays within Vercel/Upstash free tiers."
+        case .alwaysOn: return "Always maintain SSE connection. Higher usage but catches all async replies."
+        }
+    }
+}
+
 /// App settings persisted to Documents/settings.json (API keys and tokens go to the Keychain; see SettingsSecrets)
 struct AppSettings: Codable, Equatable {
     // MARK: - AI Backend Selection
@@ -220,6 +241,20 @@ struct AppSettings: Codable, Equatable {
     /// Voice for the Grok speech engine (xAI TTS voice id, e.g. "ara").
     var grokVoice: String = CloudTTSService.grokDefaultVoice
 
+    // MARK: - Grok Realtime Voice Settings
+
+    /// Model for Grok Realtime voice mode (default: grok-voice-latest)
+    var grokRealtimeModel: String = "grok-voice-latest"
+
+    /// Voice for Grok Realtime voice mode (e.g., "ara", "eve")
+    var grokRealtimeVoice: String = "ara"
+
+    /// Idle timeout in seconds for Grok Realtime (default: 30, 0 = no timeout)
+    var grokRealtimeIdleTimeout: TimeInterval = 30
+
+    /// Whether to enable Grok Realtime voice mode (default: OFF - user must opt in)
+    var grokRealtimeEnabled: Bool = false
+
     // MARK: - Hermes Configuration
 
     /// API key (API server) or the web UI's username and password.
@@ -276,6 +311,50 @@ struct AppSettings: Codable, Equatable {
 
     /// Conversation timeout in seconds (auto-end after silence)
     var conversationTimeout: TimeInterval = 30
+
+    // MARK: - Location Awareness
+
+    /// Whether to inject current location into system prompts (default: ON)
+    var locationEnabled: Bool = true
+
+    /// Cached location string (city, region) for system prompt injection
+    var cachedLocation: String = ""
+
+    /// Cached location coordinates for weather API
+    var cachedLatitude: Double = 0
+    var cachedLongitude: Double = 0
+
+    /// Timestamp of last location fetch (for 10-minute throttle)
+    var lastLocationFetch: Date = .distantPast
+
+    // MARK: - Weather
+
+    /// Whether to enable the native get_weather tool (default: ON)
+    var weatherEnabled: Bool = true
+
+    // MARK: - Voice Brevity
+
+    /// Whether to enforce brief spoken replies (1-3 sentences, no markdown/URLs). Default: ON.
+    var voiceBrevityEnabled: Bool = true
+
+    // MARK: - Agent Bridge (Outbound)
+
+    /// Webhook URL for the "Tell Elon" agent bridge (e.g., your orchestrator bot endpoint)
+    var agentWebhookURL: String = ""
+
+    /// Webhook secret for the agent bridge (stored in Keychain)
+    var agentWebhookSecret: String = ""
+
+    // MARK: - Relay Service (Inbound)
+
+    /// Relay service base URL (e.g., https://your-relay.vercel.app)
+    var relayURL: String = ""
+
+    /// Relay service secret for authentication (stored in Keychain)
+    var relaySecret: String = ""
+
+    /// Relay listening mode: afterBotCommand (10 min) or alwaysOn
+    var relayListeningMode: RelayListeningMode = .afterBotCommand
 
     /// Selected TTS voice identifier for the Apple system voice (nil = system default)
     var selectedVoiceIdentifier: String? = nil

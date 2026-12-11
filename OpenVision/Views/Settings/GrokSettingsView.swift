@@ -11,7 +11,9 @@ struct GrokSettingsView: View {
     @State private var authMode = SettingsManager.shared.settings.grokAuthMode
     @State private var apiKey = SettingsManager.shared.settings.grokAPIKey
     @State private var model = SettingsManager.shared.settings.grokModel
-
+    @State private var realtimeModel = SettingsManager.shared.settings.grokRealtimeModel
+    @State private var realtimeVoice = SettingsManager.shared.settings.grokRealtimeVoice
+    @State private var realtimeIdleTimeout = SettingsManager.shared.settings.grokRealtimeIdleTimeout
     @State private var isSignedIn = OAuthTokenStore.shared.isSignedIn(GrokService.provider)
     @State private var isSigningIn = false
     @State private var models: [String] = []
@@ -47,9 +49,42 @@ struct GrokSettingsView: View {
                     }
                 }
             } header: {
-                Text("Model")
+                Text("Text Model")
             } footer: {
                 Text("Non-reasoning models answer fastest, which matters for voice.")
+            }
+
+            // MARK: - Realtime Voice Settings
+            Section {
+                if SettingsManager.shared.settings.grokAuthMode == .apiKey || isSignedIn {
+                    Toggle("Enable Realtime Voice Mode", isOn: Binding(
+                        get: { SettingsManager.shared.settings.grokRealtimeEnabled },
+                        set: { SettingsManager.shared.settings.grokRealtimeEnabled = $0 }
+                    ))
+
+                    if SettingsManager.shared.settings.grokRealtimeEnabled {
+                        TextField("Realtime Model", text: $realtimeModel)
+                            .autocapitalization(.none)
+                            .autocorrectionDisabled()
+
+                        TextField("Realtime Voice", text: $realtimeVoice)
+                            .autocapitalization(.none)
+                            .autocorrectionDisabled()
+
+                        HStack {
+                            Text("Idle Timeout (s)")
+                            Spacer()
+                            TextField("30", value: $realtimeIdleTimeout, formatter: NumberFormatter())
+                                .keyboardType(.numberPad)
+                                .multilineTextAlignment(.trailing)
+                                .frame(width: 80)
+                        }
+                    }
+                }
+            } header: {
+                Text("Realtime Voice Mode")
+            } footer: {
+                Text("Continuous multi-turn voice after a single wake word. Set idle timeout to 0 for no auto-disconnect. Requires xAI API key.")
             }
 
             if authMode == .apiKey {
@@ -190,6 +225,9 @@ struct GrokSettingsView: View {
         settingsManager.settings.grokAPIKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedModel = model.trimmingCharacters(in: .whitespacesAndNewlines)
         settingsManager.settings.grokModel = trimmedModel.isEmpty ? GrokService.defaultModel : trimmedModel
+        settingsManager.settings.grokRealtimeModel = realtimeModel.trimmingCharacters(in: .whitespacesAndNewlines)
+        settingsManager.settings.grokRealtimeVoice = realtimeVoice.trimmingCharacters(in: .whitespacesAndNewlines)
+        settingsManager.settings.grokRealtimeIdleTimeout = realtimeIdleTimeout
         settingsManager.saveNow()
     }
 }

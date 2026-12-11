@@ -75,7 +75,7 @@ enum CloudChat {
             }
             guard let message = firstMessage(from: data) else { throw CloudChatError.emptyReply(label) }
 
-            // Tool calls → execute (web_search or a native tool), feed results back, loop.
+            // Tool calls → execute (web_search, x_search, get_weather, or a native tool), feed results back, loop.
             if let toolCalls = message["tool_calls"] as? [[String: Any]], !toolCalls.isEmpty {
                 messages.append(message)   // the assistant turn carrying tool_calls
                 for call in toolCalls {
@@ -103,9 +103,16 @@ enum CloudChat {
         // Keep replies short — they're spoken aloud. Append the user's custom instructions.
         let today = ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: [.withInternetDateTime])
         var parts = ["You are OpenVision, a helpful voice assistant for smart glasses. Answer conversationally and briefly (1-3 short sentences) since your reply is spoken aloud. If the user asks about current or real-time information, or anything you're not certain of, call the web_search tool and answer from its results — never say you can't access real-time data.",
-                     "You can also handle productivity hands-free by calling the matching tool: set_timer, start_pomodoro, create_reminder, calendar (read/add events), note (save/search notes auto-tagged with place and time), copy_to_clipboard, search_docs (search the user's imported manuals/recipes/guides — use it whenever they ask about their documents, and answer only from what it returns), and meetings (the user's recorded meeting notes — use it for questions about their meetings, decisions or action items). For a specific time of day (e.g. '6pm', '9:30am') pass the tool's hour (24-hour) and minute, plus day_offset (0=today, 1=tomorrow) — let the tool do the date math. Use minutes_from_now only for 'in N minutes'. The current time is \(today).",
+                     "You can also handle productivity hands-free by calling the matching tool: set_timer, start_pomodoro, create_reminder, calendar (read/add events), note (save/search notes auto-tagged with place and time), copy_to_clipboard, search_docs (search the user's imported manuals/recipes/guides — use it whenever they ask about their documents, and answer only from what it returns), meetings (the user's recorded meeting notes — use it for questions about their meetings, decisions or action items), and get_weather (current conditions, today's high/low, next few hours). For a specific time of day (e.g. '6pm', '9:30am') pass the tool's hour (24-hour) and minute, plus day_offset (0=today, 1=tomorrow) — let the tool do the date math. Use minutes_from_now only for 'in N minutes'. The current time is \(today).",
                      "After a tool runs, briefly confirm what you did in one sentence."]
-        let custom = SettingsManager.shared.settings.userPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        // Inject location if enabled
+        let settings = SettingsManager.shared.settings
+        if settings.locationEnabled, !settings.cachedLocation.isEmpty {
+            parts.append(settings.cachedLocation)
+        }
+
+        let custom = settings.userPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
         if !custom.isEmpty { parts.append(custom) }
         return parts.joined(separator: "\n\n")
     }
@@ -113,7 +120,7 @@ enum CloudChat {
     // MARK: - Tools
 
     /// Agentic web search + on-device productivity tools (timers, reminders, calendar, notes,
-    /// clipboard…), in Chat Completions format.
+    /// clipboard, weather…), in Chat Completions format.
     static func toolSpecs() -> [[String: Any]] {
         // Agentic web-search tool: the model calls it for current info, we run it, feed the result
         // back, and it can refine or answer — an iterative loop (OpenGlasses' cloud pattern).
@@ -129,17 +136,25 @@ enum CloudChat {
                 ]
             ]
         ]
-        return [webSearchTool] + NativeToolRegistry.shared.openAISpecs
+
+        // Weather tool
+        let weatherTool = WeatherTool.spec
+
+        return [webSearchTool, weatherTool] + NativeToolRegistry.shared.openAISpecs
     }
 
-    /// Execute one tool call (web_search or a native tool) and return its result text.
+    /// Execute one tool call (web_search, get_weather, or a native tool) and return its result text.
     static func runTool(_ toolName: String, arguments: String?) async -> String {
         let args = (try? JSONSerialization.jsonObject(with: Data((arguments ?? "{}").utf8))) as? [String: Any] ?? [:]
         if toolName == "web_search" {
             let query = (args["query"] as? String) ?? ""
             NSLog("[CloudChat] web_search: \"%@\"", query)
             let r = await WebSearchService.search(query)
-            return r.isEmpty ? "No results found for \"\(query)\"." : r
+            return r.isEmpty ? "No results found for \"\(query).\"" : r
+        }
+        if toolName == "get_weather" {
+            NSLog("[CloudChat] get_weather")
+            return await WeatherTool.execute(arguments: args)
         }
         NSLog("[CloudChat] native tool: %@", toolName)
         return await NativeToolRegistry.shared.execute(name: toolName, args: args)

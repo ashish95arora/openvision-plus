@@ -62,8 +62,74 @@ struct SettingsView: View {
                             }
                         }
                     }
+
+                    // Grok Realtime Voice Mode settings
+                    if settingsManager.settings.aiBackend == .grok {
+                        NavigationLink {
+                            GrokSettingsView()
+                        } label: {
+                            Label("Grok Settings", systemImage: "bolt")
+                        }
+                    }
                 } header: {
                     Text("AI")
+                }
+
+                // Location & Weather Section
+                Section {
+                    NavigationLink {
+                        LocationSettingsView()
+                    } label: {
+                        HStack {
+                            Label("Location & Weather", systemImage: "location.fill")
+                            Spacer()
+                            Text(locationWeatherSummary)
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+                    }
+
+                    NavigationLink {
+                        VoiceBrevitySettingsView()
+                    } label: {
+                        HStack {
+                            Label("Voice Brevity", systemImage: "text.badge.checkmark")
+                            Spacer()
+                            Text(settingsManager.settings.voiceBrevityEnabled ? "On" : "Off")
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                } header: {
+                    Text("Context & Speech")
+                }
+
+                // Agent Bridge & Relay Section
+                Section {
+                    NavigationLink {
+                        AgentBridgeSettingsView()
+                    } label: {
+                        HStack {
+                            Label("Agent Bridge (Outbound)", systemImage: "arrow.up.right")
+                            Spacer()
+                            Text(agentBridgeSummary)
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+                    }
+
+                    NavigationLink {
+                        RelaySettingsView()
+                    } label: {
+                        HStack {
+                            Label("Relay Service (Inbound)", systemImage: "arrow.down.left")
+                            Spacer()
+                            Text(relaySummary)
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                } header: {
+                    Text("Bot Integration")
                 }
 
                 // Hardware Section
@@ -166,6 +232,20 @@ struct SettingsView: View {
         if !settingsManager.settings.tavilyAPIKey.isEmpty { return "Tavily" }
         if settingsManager.settings.keenableSearchEnabled { return "Keenable" }
         return "DuckDuckGo"
+    }
+
+    private var locationWeatherSummary: String {
+        let loc = settingsManager.settings.locationEnabled ? "On" : "Off"
+        let weather = settingsManager.settings.weatherEnabled ? "On" : "Off"
+        return "Location: \(loc), Weather: \(weather)"
+    }
+
+    private var agentBridgeSummary: String {
+        settingsManager.settings.agentWebhookURL.isEmpty ? "Not Configured" : "Configured"
+    }
+
+    private var relaySummary: String {
+        settingsManager.settings.relayURL.isEmpty ? "Not Configured" : "Configured"
     }
 }
 
