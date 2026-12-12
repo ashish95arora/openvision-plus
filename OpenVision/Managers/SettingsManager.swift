@@ -69,7 +69,20 @@ final class SettingsManager: ObservableObject {
             keychain[account] = pendingDeletions.contains(account) ? .none : SettingsSecrets.read(account)
         }
         let merged = SettingsSecrets.merge(file: fileSettings, keychain: keychain)
-        settings = merged.settings
+        var initialSettings = merged.settings
+        if initialSettings.relayURL.isEmpty, !Config.defaultRelayURL.isEmpty {
+            initialSettings.relayURL = Config.defaultRelayURL
+        }
+        if initialSettings.relaySecret.isEmpty, !merged.unreadable.contains("relaySecret"), !Config.defaultRelaySecret.isEmpty {
+            initialSettings.relaySecret = Config.defaultRelaySecret
+        }
+        if initialSettings.agentWebhookURL.isEmpty, !Config.defaultWebhookURL.isEmpty {
+            initialSettings.agentWebhookURL = Config.defaultWebhookURL
+        }
+        if initialSettings.agentWebhookSecret.isEmpty, !merged.unreadable.contains("agentWebhookSecret"), !Config.defaultWebhookSecret.isEmpty {
+            initialSettings.agentWebhookSecret = Config.defaultWebhookSecret
+        }
+        settings = initialSettings
         unreadableSecrets = merged.unreadable
         for (account, stored) in keychain { if case .value(let value) = stored { storedSecrets[account] = value } }
 
