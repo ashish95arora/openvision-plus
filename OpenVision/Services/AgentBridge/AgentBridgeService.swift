@@ -131,8 +131,11 @@ final class AgentBridgeService: ObservableObject {
     }
 
     private func speakConfirmation(_ text: String) async {
-        // Use TTS to speak the confirmation through the glasses
-        await MainActor.run {
+        // Use the configured neural TTS engine (Grok / OpenAI / Kokoro) when active, falling back to Apple system voice.
+        let settings = SettingsManager.shared.settings
+        if let neuralEngine = NeuralSpeech.active(settings) {
+            await neuralEngine.speak(text)
+        } else {
             TTSService.shared.speak(text)
         }
     }
