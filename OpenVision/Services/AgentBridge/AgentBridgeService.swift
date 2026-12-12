@@ -85,19 +85,27 @@ final class AgentBridgeService: ObservableObject {
         }
     }
 
-    private func sendWebhook(payload: AgentBridgePayload) async throws {
-        let settings = SettingsManager.shared.settings
-        guard let url = URL(string: settings.agentWebhookURL) else { throw AgentBridgeError.badURL }
-
+    nonisolated static func makeRequest(url: URL, secret: String, payload: AgentBridgePayload) throws -> URLRequest {
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue(settings.agentWebhookSecret, forHTTPHeaderField: "X-Webhook-Secret")
+        if !secret.isEmpty {
+            request.setValue("Bearer \(secret)", forHTTPHeaderField: "Authorization")
+            request.setValue(secret, forHTTPHeaderField: "X-Webhook-Secret")
+        }
         request.timeoutInterval = 15
 
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         request.httpBody = try encoder.encode(payload)
+        return request
+    }
+
+    private func sendWebhook(payload: AgentBridgePayload) async throws {
+        let settings = SettingsManager.shared.settings
+        guard let url = URL(string: settings.agentWebhookURL) else { throw AgentBridgeError.badURL }
+
+        let request = try Self.makeRequest(url: url, secret: settings.agentWebhookSecret, payload: payload)
 
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw AgentBridgeError.noResponse }

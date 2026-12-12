@@ -46,7 +46,7 @@ struct AgentBridgeSettingsView: View {
             } header: {
                 Text("Configuration")
             } footer: {
-                Text("The webhook receives POST requests with JSON: {text, location, timestamp, deviceId, replyChannel}. The secret is sent as X-Webhook-Secret header. Stored securely in Keychain.")
+                Text("The webhook receives POST requests with JSON: {text, bot, location, timestamp, deviceId, replyChannel}. Sends Authorization: Bearer <secret> (Grok Bot compatible) and X-Webhook-Secret headers. Stored securely in Keychain.")
             }
 
             Section {
@@ -143,15 +143,7 @@ struct AgentBridgeSettingsView: View {
 
     private func sendTestWebhook(_ payload: AgentBridgePayload) async throws {
         guard let url = URL(string: webhookURL) else { return }
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue(webhookSecret, forHTTPHeaderField: "X-Webhook-Secret")
-        request.timeoutInterval = 15
-
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        request.httpBody = try encoder.encode(payload)
+        let request = try AgentBridgeService.makeRequest(url: url, secret: webhookSecret, payload: payload)
 
         let (_, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {

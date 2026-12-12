@@ -255,6 +255,18 @@ final class SettingsManager: ObservableObject {
         if !Config.defaultGeminiAPIKey.isEmpty {
             settings.geminiAPIKey = Config.defaultGeminiAPIKey
         }
+        if !Config.defaultRelayURL.isEmpty {
+            settings.relayURL = Config.defaultRelayURL
+        }
+        if !Config.defaultRelaySecret.isEmpty {
+            settings.relaySecret = Config.defaultRelaySecret
+        }
+        if !Config.defaultWebhookURL.isEmpty {
+            settings.agentWebhookURL = Config.defaultWebhookURL
+        }
+        if !Config.defaultWebhookSecret.isEmpty {
+            settings.agentWebhookSecret = Config.defaultWebhookSecret
+        }
 
         return settings
     }

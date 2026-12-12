@@ -17,6 +17,18 @@ enum Config {
     /// Default Gemini API key (empty = must configure in app)
     static let defaultGeminiAPIKey = ""
 
+    /// Default Relay service URL (empty = must configure in app)
+    static let defaultRelayURL = ""
+
+    /// Default Relay service secret (empty = must configure in app; migrated to Keychain on first save)
+    static let defaultRelaySecret = ""
+
+    /// Default outbound Agent Bridge webhook URL (empty = must configure in app)
+    static let defaultWebhookURL = ""
+
+    /// Default outbound Agent Bridge webhook secret (empty = must configure in app; migrated to Keychain on first save)
+    static let defaultWebhookSecret = ""
+
     // MARK: - App Constants
 
     /// App version for display
