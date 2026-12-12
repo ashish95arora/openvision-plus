@@ -49,8 +49,9 @@ export async function GET(request: Request) {
         encoder.encode(`retry: 2000\ndata: ${JSON.stringify({ type: 'connected', channel })}\n\n`)
       );
 
-      const deliver = async (useSince?: string | null) => {
-        const messages = await getMessages(channel, useSince, lastEventId);
+      let cursorSince = since ?? String(Date.now());
+      const deliver = async () => {
+        const messages = await getMessages(channel, cursorSince, lastEventId);
         for (const msg of messages) {
           if (closed) return;
           lastEventId = msg.eventId;
@@ -59,12 +60,12 @@ export async function GET(request: Request) {
       };
 
       try {
-        await deliver(since);
+        await deliver();
 
         while (!closed && Date.now() - startedAt < MAX_STREAM_MS) {
           await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
           if (closed) break;
-          await deliver(null);
+          await deliver();
           // Keep-alive comment
           if (!closed) {
             controller.enqueue(encoder.encode(': ping\n\n'));
