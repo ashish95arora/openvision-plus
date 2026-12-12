@@ -85,6 +85,10 @@ final class AgentBridgeTests: XCTestCase {
         XCTAssertEqual(elon?.bot, "Elon")
         XCTAssertEqual(elon?.message, "check my rent bot")
 
+        let politeElon = AgentBridgeService.parseCommand("Can you tell Elon to find me things to do tonight")
+        XCTAssertEqual(politeElon?.bot, "Elon")
+        XCTAssertEqual(politeElon?.message, "find me things to do tonight")
+
         let askBot = AgentBridgeService.parseCommand("Ask Jarvis what is on my calendar")
         XCTAssertEqual(askBot?.bot, "Jarvis")
         XCTAssertEqual(askBot?.message, "what is on my calendar")

@@ -18,6 +18,8 @@ final class GrokRealtimeService: ObservableObject {
     var onProcessingChanged: ((Bool) -> Void)?
     /// Called when audio data is received from the model (for playback).
     var onAudioReceived: ((Data) -> Void)?
+    /// Called when the user starts speaking (barge-in) so local playback stops immediately.
+    var onBargeIn: (() -> Void)?
     /// Called when the session is disconnected.
     var onDisconnected: (() -> Void)?
 
@@ -179,7 +181,8 @@ final class GrokRealtimeService: ObservableObject {
         let settings = SettingsManager.shared.settings
 
         // Build system prompt with location
-        var systemPrompt = "You are Elon, a helpful voice assistant on Meta Ray-Ban glasses. Answer conversationally and briefly (1-3 sentences). "
+        let assistantName = settings.wakeWord.isEmpty ? "OpenVision" : settings.wakeWord
+        var systemPrompt = "You are \(assistantName), a helpful voice assistant on Meta Ray-Ban glasses. Answer conversationally and briefly (1-3 sentences). "
         if settings.locationEnabled, !settings.cachedLocation.isEmpty {
             systemPrompt += settings.cachedLocation + " "
         }
@@ -288,8 +291,9 @@ final class GrokRealtimeService: ObservableObject {
                 }
             }
         case "input_audio_buffer.speech_started":
-            NSLog("[GrokRealtime] Speech started")
+            NSLog("[GrokRealtime] Speech started (barge-in)")
             stopIdleTimer()
+            onBargeIn?()
         case "input_audio_buffer.speech_stopped":
             NSLog("[GrokRealtime] Speech stopped")
         case "response.output_audio.delta", "response.audio.delta":

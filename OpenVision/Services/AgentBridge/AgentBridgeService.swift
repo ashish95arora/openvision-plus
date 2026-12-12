@@ -26,7 +26,18 @@ final class AgentBridgeService: ObservableObject {
     /// Parse an outbound bot command ("tell Elon ...", "ask Elon ...", "tell <bot> ...", "ask <bot> ...").
     /// Returns nil for normal conversational phrases like "tell me the weather" or "ask about ...".
     nonisolated static func parseCommand(_ command: String) -> (bot: String, message: String)? {
-        let trimmed = command.trimmingCharacters(in: .whitespacesAndNewlines)
+        var trimmed = command.trimmingCharacters(in: .whitespacesAndNewlines)
+        let politePrefixes = ["can you ", "could you ", "would you ", "please ", "hey "]
+        var stripped = true
+        while stripped {
+            stripped = false
+            let lowerNow = trimmed.lowercased()
+            for prefix in politePrefixes where lowerNow.hasPrefix(prefix) {
+                trimmed = String(trimmed.dropFirst(prefix.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+                stripped = true
+                break
+            }
+        }
         let lower = trimmed.lowercased()
 
         let rest: String
@@ -43,7 +54,10 @@ final class AgentBridgeService: ObservableObject {
         let lowerBot = rawBot.lowercased()
         guard !lowerBot.isEmpty, !nonBotWords.contains(lowerBot) else { return nil }
 
-        let message = String(rest[rest.index(after: spaceIdx)...]).trimmingCharacters(in: .whitespacesAndNewlines)
+        var message = String(rest[rest.index(after: spaceIdx)...]).trimmingCharacters(in: .whitespacesAndNewlines)
+        if message.lowercased().hasPrefix("to ") {
+            message = String(message.dropFirst(3)).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
         guard !message.isEmpty else { return nil }
 
         let targetBot = lowerBot == "elon" ? "Elon" : rawBot.prefix(1).uppercased() + rawBot.dropFirst()

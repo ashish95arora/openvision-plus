@@ -167,6 +167,9 @@ final class VoiceAgentViewModel: ObservableObject {
         grokRealtime.onAudioReceived = { [weak self] data in
             self?.audioPlayback.playAudio(data: data)
         }
+        grokRealtime.onBargeIn = { [weak self] in
+            self?.audioPlayback.stop()
+        }
         grokRealtime.onProcessingChanged = { [weak self] isProcessing in
             guard let self else { return }
             if isProcessing {
@@ -1328,7 +1331,7 @@ final class VoiceAgentViewModel: ObservableObject {
 
         // Update GrokRealtime settings
         grokRealtime.updateIdleTimeout(settingsManager.settings.grokRealtimeIdleTimeout)
-        grokRealtime.updateEndPhrases(["thanks elon", "thank you elon", "stop", "goodbye elon", "bye elon"])
+        grokRealtime.updateEndPhrases(["thanks elon", "thank you elon", "thanks jarvis", "thank you jarvis", "stop", "shut up", "cancel", "goodbye", "bye"])
         grokRealtime.updateWakeWord(settingsManager.settings.wakeWord)
 
         // Connect to Grok Realtime
