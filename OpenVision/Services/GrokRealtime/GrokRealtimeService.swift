@@ -194,29 +194,19 @@ final class GrokRealtimeService: ObservableObject {
             "type": "session.update",
             "event_id": UUID().uuidString,
             "session": [
+                "modalities": ["text", "audio"],
                 "instructions": systemPrompt,
                 "voice": voice,
-                "audio": [
-                    "input": [
-                        "format": [
-                            "type": "audio/pcm",
-                            "rate": 24000
-                        ]
-                    ],
-                    "output": [
-                        "format": [
-                            "type": "audio/pcm",
-                            "rate": 24000
-                        ]
-                    ]
+                "input_audio_format": "pcm16",
+                "output_audio_format": "pcm16",
+                "input_audio_transcription": [
+                    "model": "grok-voice-latest"
                 ],
                 "turn_detection": [
                     "type": "server_vad",
                     "threshold": 0.3,
                     "prefix_padding_ms": 300,
-                    "silence_duration_ms": 500,
-                    "create_response": true,
-                    "interrupt_response": true
+                    "silence_duration_ms": 600
                 ],
                 "tools": [
                     ["type": "web_search"],
