@@ -79,4 +79,21 @@ final class AgentBridgeTests: XCTestCase {
         XCTAssertEqual(stripped.agentWebhookURL, "https://example.com/webhook")
         XCTAssertEqual(stripped.relayURL, "https://relay.example.com")
     }
+
+    func testParseCommandMatchesBotAndIgnoresNormalQuestions() {
+        let elon = AgentBridgeService.parseCommand("Tell Elon check my rent bot")
+        XCTAssertEqual(elon?.bot, "Elon")
+        XCTAssertEqual(elon?.message, "check my rent bot")
+
+        let askBot = AgentBridgeService.parseCommand("Ask Jarvis what is on my calendar")
+        XCTAssertEqual(askBot?.bot, "Jarvis")
+        XCTAssertEqual(askBot?.message, "what is on my calendar")
+
+        // Normal questions must NOT be intercepted as bot commands
+        XCTAssertNil(AgentBridgeService.parseCommand("Tell me the weather"))
+        XCTAssertNil(AgentBridgeService.parseCommand("Tell me a joke"))
+        XCTAssertNil(AgentBridgeService.parseCommand("Tell us what time it is"))
+        XCTAssertNil(AgentBridgeService.parseCommand("Ask about the news"))
+        XCTAssertNil(AgentBridgeService.parseCommand("What is the capital of France"))
+    }
 }

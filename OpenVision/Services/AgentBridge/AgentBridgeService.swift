@@ -16,11 +16,44 @@ final class AgentBridgeService: ObservableObject {
 
     private init() {}
 
+    private static let nonBotWords: Set<String> = [
+        "me", "us", "him", "her", "them", "it", "you", "myself", "ourselves",
+        "a", "an", "the", "my", "our", "your", "this", "that", "these", "those",
+        "about", "if", "whether", "why", "how", "what", "when", "where", "who",
+        "some", "any", "all", "more", "something", "anything", "everything", "nothing"
+    ]
+
+    /// Parse an outbound bot command ("tell Elon ...", "ask Elon ...", "tell <bot> ...", "ask <bot> ...").
+    /// Returns nil for normal conversational phrases like "tell me the weather" or "ask about ...".
+    nonisolated static func parseCommand(_ command: String) -> (bot: String, message: String)? {
+        let trimmed = command.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lower = trimmed.lowercased()
+
+        let rest: String
+        if lower.hasPrefix("tell ") {
+            rest = String(trimmed.dropFirst("tell ".count)).trimmingCharacters(in: .whitespaces)
+        } else if lower.hasPrefix("ask ") {
+            rest = String(trimmed.dropFirst("ask ".count)).trimmingCharacters(in: .whitespaces)
+        } else {
+            return nil
+        }
+
+        guard let spaceIdx = rest.firstIndex(of: " ") else { return nil }
+        let rawBot = String(rest[..<spaceIdx]).trimmingCharacters(in: .punctuationCharacters)
+        let lowerBot = rawBot.lowercased()
+        guard !lowerBot.isEmpty, !nonBotWords.contains(lowerBot) else { return nil }
+
+        let message = String(rest[rest.index(after: spaceIdx)...]).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !message.isEmpty else { return nil }
+
+        let targetBot = lowerBot == "elon" ? "Elon" : rawBot.prefix(1).uppercased() + rawBot.dropFirst()
+        return (targetBot, message)
+    }
+
     /// Check if a command matches the agent bridge pattern and send if so.
     /// Returns true if the command was handled by the bridge.
     @discardableResult
     func handleCommand(_ command: String) async -> Bool {
-        let lower = command.lowercased()
         let settings = SettingsManager.shared.settings
 
         // Check if webhook is configured
@@ -29,33 +62,7 @@ final class AgentBridgeService: ObservableObject {
             return false
         }
 
-        // Patterns: "tell elon ...", "ask elon ...", "ask <bot> ..."
-        // The bot name can be "elon" or a custom name from settings
-        var targetBot = "Elon"
-        var message: String?
-
-        if lower.hasPrefix("tell elon ") {
-            message = String(command.dropFirst("tell elon ".count))
-        } else if lower.hasPrefix("ask elon ") {
-            message = String(command.dropFirst("ask elon ".count))
-        } else if lower.hasPrefix("tell ") {
-            // "tell <bot> ..."
-            let afterTell = String(command.dropFirst("tell ".count))
-            if let spaceIdx = afterTell.firstIndex(of: " ") {
-                targetBot = String(afterTell[..<spaceIdx]).capitalized
-                message = String(afterTell[afterTell.index(after: spaceIdx)...])
-            }
-        } else if lower.hasPrefix("ask ") {
-            // "ask <bot> ..."
-            let afterAsk = String(command.dropFirst("ask ".count))
-            if let spaceIdx = afterAsk.firstIndex(of: " ") {
-                targetBot = String(afterAsk[..<spaceIdx]).capitalized
-                message = String(afterAsk[afterAsk.index(after: spaceIdx)...])
-            }
-        }
-
-        guard let message = message?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !message.isEmpty else {
+        guard let (targetBot, message) = Self.parseCommand(command) else {
             return false
         }
 
