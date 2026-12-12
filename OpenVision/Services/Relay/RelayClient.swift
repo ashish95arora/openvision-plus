@@ -165,10 +165,15 @@ final class RelayClient: ObservableObject {
         }
 
         var request = URLRequest(url: url)
-        request.setValue("Bearer \(settings.relaySecret)", forHTTPHeaderField: "Authorization")
+        let secret = settings.relaySecret.trimmingCharacters(in: .whitespacesAndNewlines)
+        let authValue = secret.lowercased().hasPrefix("bearer ")
+            ? "Bearer \(secret.dropFirst(7).trimmingCharacters(in: .whitespaces))"
+            : "Bearer \(secret)"
+        request.setValue(authValue, forHTTPHeaderField: "Authorization")
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
-        request.timeoutInterval = 0 // No timeout for streaming
+        request.timeoutInterval = 120 // > Vercel's 50s stream window (0 = immediate timeout on iOS)
 
+        lastError = nil
         sseTask = Task { [weak self] in
             await self?.runSSEConnection(request: request)
         }
@@ -212,6 +217,11 @@ final class RelayClient: ObservableObject {
             // Stream ended normally
             await handleDisconnect(reason: nil)
 
+        } catch is CancellationError {
+            // Task was cancelled intentionally (stopListening or reconnect) — do not clobber state.
+            return
+        } catch let urlError as URLError where urlError.code == .cancelled {
+            return
         } catch {
             await handleDisconnect(reason: error.localizedDescription)
         }
