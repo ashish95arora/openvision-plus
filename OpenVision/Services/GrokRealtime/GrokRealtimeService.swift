@@ -89,15 +89,35 @@ final class GrokRealtimeService: ObservableObject {
         // Start receiving messages
         receiveLoop()
 
-        // Start audio capture
-        try await startAudioCapture()
-
         isConnected = true
         connectionState = .connected
         isSessionActive = true
         reconnectAttempt = 0
         onProcessingChanged?(false)
         startIdleTimer()
+    }
+
+    /// Send an initial text user turn into the active Realtime session and trigger a spoken response.
+    func sendTextTurn(_ text: String) async {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard isSessionActive, !trimmed.isEmpty else { return }
+        let itemEvent: [String: Any] = [
+            "type": "conversation.item.create",
+            "event_id": UUID().uuidString,
+            "item": [
+                "type": "message",
+                "role": "user",
+                "content": [
+                    ["type": "input_text", "text": trimmed]
+                ]
+            ]
+        ]
+        let responseEvent: [String: Any] = [
+            "type": "response.create",
+            "event_id": UUID().uuidString
+        ]
+        try? await sendEvent(itemEvent)
+        try? await sendEvent(responseEvent)
     }
 
     /// Disconnect and clean up.
@@ -249,18 +269,33 @@ final class GrokRealtimeService: ObservableObject {
                     }
                 }
             }
-        case "response.audio_transcript.delta":
+        case "response.output_audio.delta", "response.audio.delta":
+            if let base64 = json["delta"] as? String,
+               let audioData = Data(base64Encoded: base64),
+               !audioData.isEmpty {
+                onAudioReceived?(audioData)
+            }
+        case "response.output_audio_transcript.delta", "response.audio_transcript.delta":
             if json["delta"] is String {
                 // Streaming transcript - could update UI
             }
-        case "response.audio_transcript.done":
-            if let transcript = json["transcript"] as? String {
+        case "response.output_audio_transcript.done", "response.audio_transcript.done":
+            if let transcript = json["transcript"] as? String, !transcript.isEmpty {
                 onAgentMessage?(transcript)
+            }
+        case "conversation.item.input_audio_transcription.completed":
+            if let transcript = json["transcript"] as? String, !transcript.isEmpty {
                 checkForEndPhrase(transcript)
             }
-        case "response.done":
+        case "response.done", "response.output_audio.done":
             // Response complete
             startIdleTimer()
+        case "ping", "conversation.created", "input_audio_buffer.speech_started",
+             "input_audio_buffer.speech_stopped", "input_audio_buffer.committed",
+             "response.created", "response.output_item.added", "response.output_item.done",
+             "response.content_part.added", "response.content_part.done",
+             "conversation.item.added", "conversation.item.input_audio_transcription.updated":
+            break
         case "error":
             if let error = json["error"] as? [String: Any],
                let message = error["message"] as? String {

@@ -1100,7 +1100,7 @@ final class VoiceAgentViewModel: ObservableObject {
         do {
             // Handle Grok Realtime voice mode
             if settingsManager.settings.aiBackend == .grok && settingsManager.settings.grokRealtimeEnabled {
-                await startGrokRealtimeMode()
+                await startGrokRealtimeMode(initialCommand: command)
                 return
             }
 
@@ -1303,18 +1303,8 @@ final class VoiceAgentViewModel: ObservableObject {
         ttsService.speak("Live video mode active")
     }
 
-    /// Start Grok Realtime voice mode (continuous multi-turn voice via WebSocket)
-    private func startGrokRealtimeMode() async {
-        guard !isLiveVideoMode else {
-            print("[VoiceAgent] Already in live video mode")
-            return
-        }
-
-        guard glassesManager.isRegistered else {
-            ttsService.speak("Please connect your glasses first")
-            return
-        }
-
+    /// Start Grok Realtime voice mode (continuous multi-turn voice via WebSocket, audio-only — no camera/live video)
+    private func startGrokRealtimeMode(initialCommand: String = "") async {
         print("[VoiceAgent] Starting Grok Realtime voice mode...")
 
         // Stop VoiceCommandService - Grok Realtime handles audio directly
@@ -1328,25 +1318,16 @@ final class VoiceAgentViewModel: ObservableObject {
         audioCapture.targetSampleRate = 24000
         audioPlayback.inputSampleRate = 24000
 
-        // Start glasses streaming
-        if !glassesManager.isStreaming {
-            await glassesManager.startStreaming()
-        }
-
         // Update GrokRealtime settings
         grokRealtime.updateIdleTimeout(settingsManager.settings.grokRealtimeIdleTimeout)
         grokRealtime.updateEndPhrases(["thanks elon", "thank you elon", "stop", "goodbye elon", "bye elon"])
-        grokRealtime.updateWakeWord("elon")
+        grokRealtime.updateWakeWord(settingsManager.settings.wakeWord)
 
         // Connect to Grok Realtime
         do {
             try await grokRealtime.connect()
         } catch {
             errorMessage = "Failed to connect to Grok Realtime: \(error.localizedDescription)"
-            // Cleanup
-            if glassesManager.isStreaming {
-                await glassesManager.stopStreaming()
-            }
             do {
                 try voiceCommandService.startListening()
                 voiceCommandService.enterConversationMode()
@@ -1380,17 +1361,13 @@ final class VoiceAgentViewModel: ObservableObject {
             return
         }
 
-        // Setup video frame routing to Grok Realtime (if it supports video)
-        // Note: Current Grok Realtime API may not support video frames yet
-        // glassesManager.onVideoFrame = { [weak self] image in ... }
+        agentState = .listening
+        print("[VoiceAgent] ✓ Grok Realtime voice mode active (audio-only)")
 
-        isLiveVideoMode = true
-        agentState = .liveVideo
-
-        print("[VoiceAgent] ✓ Grok Realtime voice mode active")
-
-        // Announce to user
-        ttsService.speak("Grok voice mode active")
+        // Send the initial spoken command so Grok answers immediately
+        if !initialCommand.isEmpty {
+            await grokRealtime.sendTextTurn(initialCommand)
+        }
     }
 
     /// Resolve which live-video backend to use, or nil if none is configured.
