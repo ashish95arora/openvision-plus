@@ -85,14 +85,12 @@ final class RelayClient: ObservableObject {
         connectionState = .disconnected
     }
 
-    /// Called when a bot command is sent (extends listening window in afterBotCommand mode).
+    /// Called when a bot command is sent (starts or extends listening).
     func onBotCommandSent() {
-        let settings = SettingsManager.shared.settings
-        if settings.relayListeningMode == .afterBotCommand {
-            updateListeningModeEndTime()
-            if !isConnected {
-                connectSSE()
-            }
+        isListeningModeActive = true
+        updateListeningModeEndTime()
+        if !isConnected {
+            connectSSE()
         }
     }
 
@@ -157,6 +155,10 @@ final class RelayClient: ObservableObject {
         var urlString = "\(baseURL)/api/stream?channel=ios-openvision"
         if let lastEventId = lastEventId {
             urlString += "&lastEventId=\(lastEventId)"
+        } else {
+            // Only stream new replies from just before now (avoid replaying hours of old history)
+            let sinceMs = Int64((Date().timeIntervalSince1970 - 5) * 1000)
+            urlString += "&since=\(sinceMs)"
         }
 
         guard let url = URL(string: urlString) else {
@@ -242,23 +244,31 @@ final class RelayClient: ObservableObject {
         }
     }
 
+    private static func parseISO8601Date(_ string: String) -> Date? {
+        let withFractional = ISO8601DateFormatter()
+        withFractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = withFractional.date(from: string) {
+            return date
+        }
+        return ISO8601DateFormatter().date(from: string)
+    }
+
     private func parseMessage(_ data: String) -> RelayMessage? {
         guard let jsonData = data.data(using: .utf8),
               let json = try? JSONSerialization.jsonObject(with: jsonData) as? [String: Any],
               let channel = json["channel"] as? String,
               let text = json["text"] as? String,
-              let kind = json["kind"] as? String,
-              let timestampStr = json["timestamp"] as? String,
-              let timestamp = ISO8601DateFormatter().date(from: timestampStr) else {
+              let kind = json["kind"] as? String else {
             return nil
         }
+        let timestamp = (json["timestamp"] as? String).flatMap(Self.parseISO8601Date) ?? Date()
         return RelayMessage(
             channel: channel,
             text: text,
             kind: kind,
             bot: json["bot"] as? String,
             timestamp: timestamp,
-            eventId: lastEventId
+            eventId: (json["eventId"] as? String) ?? lastEventId
         )
     }
 
@@ -392,11 +402,10 @@ final class RelayClient: ObservableObject {
             return json.compactMap { dict in
                 guard let channel = dict["channel"] as? String,
                       let text = dict["text"] as? String,
-                      let kind = dict["kind"] as? String,
-                      let timestampStr = dict["timestamp"] as? String,
-                      let timestamp = ISO8601DateFormatter().date(from: timestampStr) else {
+                      let kind = dict["kind"] as? String else {
                     return nil
                 }
+                let timestamp = (dict["timestamp"] as? String).flatMap(Self.parseISO8601Date) ?? Date()
                 return RelayMessage(channel: channel, text: text, kind: kind, bot: dict["bot"] as? String, timestamp: timestamp, eventId: dict["eventId"] as? String)
             }
         } catch {

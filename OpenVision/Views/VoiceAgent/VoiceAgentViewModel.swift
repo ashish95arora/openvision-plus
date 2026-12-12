@@ -141,6 +141,11 @@ final class VoiceAgentViewModel: ObservableObject {
         // Setup Grok Realtime callbacks
         setupGrokRealtimeCallbacks()
 
+        // Auto-start Relay SSE listener if configured for Always On
+        if settingsManager.settings.relayListeningMode == .alwaysOn {
+            relayClient.startListening()
+        }
+
         // Resume wake-word listening when returning to this screen. onDisappear stops it
         // (e.g. when navigating to Settings), and the one-time .task doesn't re-run on return —
         // so without this, the wake word stayed dead until you tapped the mic button.
