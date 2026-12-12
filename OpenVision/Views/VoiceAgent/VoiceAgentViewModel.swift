@@ -318,7 +318,7 @@ final class VoiceAgentViewModel: ObservableObject {
     // MARK: - Session lifecycle
 
     func toggleSession() {
-        if isSessionActive {
+        if isSessionActive || grokRealtime.isConnected {
             stopSession()
         } else {
             startSession()
@@ -503,9 +503,12 @@ final class VoiceAgentViewModel: ObservableObject {
             }
         }
 
-        // Stop any ongoing TTS
+        // Stop any ongoing TTS or Realtime audio immediately
         ttsService.stop()
         NeuralSpeech.stopAll()
+        audioCapture.stopCapture()
+        audioCapture.onAudioCaptured = nil
+        audioPlayback.teardown()
 
         // Set session inactive FIRST to prevent callbacks from processing
         isSessionActive = false
