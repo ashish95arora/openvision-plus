@@ -95,6 +95,7 @@ final class AgentBridgeService: ObservableObject {
             lastSentAt = Date()
             lastTarget = targetBot
             lastError = nil
+            NSLog("[AgentBridge] ✓ Sent to %@: \"%@\"", targetBot, message)
             // Speak confirmation
             await speakConfirmation("Sent to \(targetBot).")
             return true

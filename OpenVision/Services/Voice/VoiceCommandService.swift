@@ -310,8 +310,11 @@ final class VoiceCommandService: ObservableObject {
     private func configureRecognitionRequest(_ request: SFSpeechAudioBufferRecognitionRequest) {
         request.shouldReportPartialResults = true
         request.taskHint = .search
-        var phrases = ["Ok Vision", "Okay Vision", "Hey Vision", "Vision"]
-        if !wakeWord.isEmpty { phrases.insert(wakeWord, at: 0) }
+        var phrases = ["Elon", "Tell Elon", "Ask Elon", "Grok", "Grok bot", "rent bot", "Ok Vision", "Okay Vision", "Hey Vision", "Vision"]
+        if !wakeWord.isEmpty {
+            phrases.insert("Hey \(wakeWord)", at: 0)
+            phrases.insert(wakeWord, at: 0)
+        }
         request.contextualStrings = phrases
     }
 
