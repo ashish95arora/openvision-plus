@@ -132,6 +132,20 @@ final class RelayClient: ObservableObject {
 
     // MARK: - SSE Connection
 
+    /// Normalize a user-entered Relay URL to its base origin/path (strips trailing `/api/messages`, `/api/stream`, or `/`).
+    nonisolated static func normalizeBaseURL(_ raw: String) -> String {
+        var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        while s.hasSuffix("/") { s.removeLast() }
+        for suffix in ["/api/messages", "/api/stream", "/api"] {
+            if s.lowercased().hasSuffix(suffix) {
+                s = String(s.dropLast(suffix.count))
+                break
+            }
+        }
+        while s.hasSuffix("/") { s.removeLast() }
+        return s
+    }
+
     private func connectSSE() {
         guard shouldBeListening else { return }
 
@@ -139,7 +153,7 @@ final class RelayClient: ObservableObject {
         connectionState = .connecting
 
         let settings = SettingsManager.shared.settings
-        let baseURL = settings.relayURL.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        let baseURL = Self.normalizeBaseURL(settings.relayURL)
         var urlString = "\(baseURL)/api/stream?channel=ios-openvision"
         if let lastEventId = lastEventId {
             urlString += "&lastEventId=\(lastEventId)"
@@ -311,7 +325,7 @@ final class RelayClient: ObservableObject {
 
     /// Test the relay connection and authentication, returning the number of queued messages on 200 OK.
     func testConnection(relayURL: String, relaySecret: String) async throws -> Int {
-        let baseURL = relayURL.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        let baseURL = Self.normalizeBaseURL(relayURL)
         let secret = relaySecret.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !baseURL.isEmpty, let url = URL(string: "\(baseURL)/api/messages?channel=ios-openvision") else {
             throw NSError(domain: "RelayClient", code: -1, userInfo: [NSLocalizedDescriptionKey: "Invalid Relay URL."])
@@ -344,7 +358,7 @@ final class RelayClient: ObservableObject {
         guard !settings.relayURL.isEmpty,
               !settings.relaySecret.isEmpty else { return [] }
 
-        let baseURL = settings.relayURL.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        let baseURL = Self.normalizeBaseURL(settings.relayURL)
         var urlString = "\(baseURL)/api/messages?channel=ios-openvision"
         if let since = since {
             let formatter = ISO8601DateFormatter()
