@@ -124,6 +124,7 @@ final class GrokRealtimeService: ObservableObject {
 
     /// Disconnect and clean up.
     func disconnect() async {
+        let wasActive = isSessionActive || isConnected
         isSessionActive = false
         stopIdleTimer()
         audioCapture.stopCapture()
@@ -135,6 +136,9 @@ final class GrokRealtimeService: ObservableObject {
         isConnected = false
         connectionState = .disconnected
         sessionId = nil
+        if wasActive {
+            onDisconnected?()
+        }
     }
 
     /// Interrupt the current generation (barge-in).
