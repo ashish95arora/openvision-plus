@@ -32,6 +32,7 @@ final class GrokRealtimeService: ObservableObject {
     private let audioPlayback = AudioPlaybackService()
     private var sessionId: String?
     private var isSessionActive = false
+    private var isIgnoringCurrentResponse = false
     private var reconnectAttempt = 0
     private var sentAudioChunkCount = 0
     private let maxReconnectAttempts = 3
@@ -290,13 +291,24 @@ final class GrokRealtimeService: ObservableObject {
                     }
                 }
             }
+        case "response.created":
+            isIgnoringCurrentResponse = false
         case "input_audio_buffer.speech_started":
             NSLog("[GrokRealtime] Speech started (barge-in)")
             stopIdleTimer()
+            isIgnoringCurrentResponse = true
             onBargeIn?()
+            Task {
+                let cancelEvent: [String: Any] = [
+                    "type": "response.cancel",
+                    "event_id": UUID().uuidString
+                ]
+                try? await self.sendEvent(cancelEvent)
+            }
         case "input_audio_buffer.speech_stopped":
             NSLog("[GrokRealtime] Speech stopped")
         case "response.output_audio.delta", "response.audio.delta":
+            guard !isIgnoringCurrentResponse else { return }
             stopIdleTimer()
             if let base64 = json["delta"] as? String,
                let audioData = Data(base64Encoded: base64),
@@ -322,7 +334,7 @@ final class GrokRealtimeService: ObservableObject {
             // Response complete — arm idle timer for next turn
             startIdleTimer()
         case "ping", "conversation.created", "input_audio_buffer.committed",
-             "response.created", "response.output_item.added", "response.output_item.done",
+             "response.output_item.added", "response.output_item.done",
              "response.content_part.added", "response.content_part.done",
              "conversation.item.added", "conversation.item.input_audio_transcription.updated":
             break
