@@ -51,10 +51,12 @@ enum WeatherService {
     /// or for a named location.
     /// Returns a formatted string suitable for TTS: "Currently 72°F and sunny in San Francisco. Today's high 78, low 58. Next few hours: partly cloudy, 70s."
     static func fetchWeather(locationName: String? = nil) async -> String {
-        let settings = SettingsManager.shared.settings
+        let settings = await SettingsManager.shared.settings
         guard settings.weatherEnabled else { return "Weather tool is disabled." }
 
-        let (lat, lon, displayName): (Double, Double, String)
+        var lat: Double
+        var lon: Double
+        let displayName: String
 
         if let locationName, !locationName.isEmpty {
             // Resolve named location via geocoding
@@ -68,17 +70,19 @@ enum WeatherService {
             // Use cached location
             lat = settings.cachedLatitude
             lon = settings.cachedLongitude
+            var cachedLocationText = settings.cachedLocation
             if lat == 0 && lon == 0 {
                 // Try to fetch location first
                 let _ = await LocationService.shared.fetchLocationIfNeeded()
-                let updated = SettingsManager.shared.settings
+                let updated = await SettingsManager.shared.settings
                 lat = updated.cachedLatitude
                 lon = updated.cachedLongitude
+                cachedLocationText = updated.cachedLocation
             }
             if lat == 0 && lon == 0 {
                 return "Location not available. Enable location in settings or specify a city name."
             }
-            displayName = settings.cachedLocation.isEmpty ? "your location" : settings.cachedLocation.replacingOccurrences(of: "User's current location: ", with: "")
+            displayName = cachedLocationText.isEmpty ? "your location" : cachedLocationText.replacingOccurrences(of: "User's current location: ", with: "")
         }
 
         // Fetch weather data

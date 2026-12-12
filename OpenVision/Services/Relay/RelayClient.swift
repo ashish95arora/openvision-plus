@@ -157,11 +157,11 @@ final class RelayClient: ObservableObject {
         do {
             let (bytes, response) = try await URLSession.shared.bytes(for: request)
             guard let http = response as? HTTPURLResponse else {
-                await handleDisconnect(error: "Invalid response")
+                await handleDisconnect(reason: "Invalid response")
                 return
             }
             guard (200...299).contains(http.statusCode) else {
-                await handleDisconnect(error: "HTTP \(http.statusCode)")
+                await handleDisconnect(reason: "HTTP \(http.statusCode)")
                 return
             }
 
@@ -189,10 +189,10 @@ final class RelayClient: ObservableObject {
             }
 
             // Stream ended normally
-            await handleDisconnect(error: nil)
+            await handleDisconnect(reason: nil)
 
         } catch {
-            await handleDisconnect(error: error)
+            await handleDisconnect(reason: error.localizedDescription)
         }
     }
 
@@ -250,18 +250,16 @@ final class RelayClient: ObservableObject {
         currentPlaybackTask = Task { @MainActor in
             // Speak through TTS
             let settings = SettingsManager.shared.settings
-            let useAppleTTS = settings.ttsEngine == .appleSystem
 
-            if useAppleTTS {
-                TTSService.shared.speak(message.displayText)
-                // Wait for speech to finish
-                while TTSService.shared.isSpeaking {
+            if let neuralEngine = NeuralSpeech.active(settings) {
+                await neuralEngine.speak(message.displayText)
+                while NeuralSpeech.isAnySpeaking {
                     try? await Task.sleep(nanoseconds: 100_000_000)
                 }
             } else {
-                // Neural TTS
-                await NeuralSpeech.speak(message.displayText)
-                while NeuralSpeech.isAnySpeaking {
+                TTSService.shared.speak(message.displayText)
+                // Wait for speech to finish
+                while TTSService.shared.isSpeaking {
                     try? await Task.sleep(nanoseconds: 100_000_000)
                 }
             }
@@ -271,10 +269,13 @@ final class RelayClient: ObservableObject {
         }
     }
 
-    private func handleDisconnect(error: Error?) async {
+    private func handleDisconnect(reason: String?) async {
         await MainActor.run {
             self.isConnected = false
             self.sseTask = nil
+            if let reason {
+                self.lastError = reason
+            }
         }
 
         // Check if we should reconnect

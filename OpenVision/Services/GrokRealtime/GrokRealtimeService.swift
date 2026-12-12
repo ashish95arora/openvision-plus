@@ -122,7 +122,7 @@ final class GrokRealtimeService: ObservableObject {
             "type": "response.cancel",
             "event_id": UUID().uuidString
         ]
-        await sendEvent(cancelEvent)
+        try? await sendEvent(cancelEvent)
 
         // Also stop local audio playback
         audioPlayback.teardown()
@@ -250,7 +250,7 @@ final class GrokRealtimeService: ObservableObject {
                 }
             }
         case "response.audio_transcript.delta":
-            if let delta = json["delta"] as? String {
+            if json["delta"] is String {
                 // Streaming transcript - could update UI
             }
         case "response.audio_transcript.done":
@@ -299,7 +299,7 @@ final class GrokRealtimeService: ObservableObject {
         try audioCapture.startCapture()
     }
 
-    private func sendAudio(_ data: Data) async {
+    func sendAudio(_ data: Data) async {
         guard isSessionActive, let webSocketTask, webSocketTask.state == .running else { return }
 
         // Send audio as binary message (base64 encoded for JSON)

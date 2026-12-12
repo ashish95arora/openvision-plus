@@ -3,6 +3,7 @@
 // and POSTs to configured webhook URL with secret.
 
 import Foundation
+import UIKit
 
 @MainActor
 final class AgentBridgeService: ObservableObject {

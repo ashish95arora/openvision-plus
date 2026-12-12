@@ -60,6 +60,9 @@ struct VoiceBrevitySettingsView: View {
 
 private struct BulletPoint: View {
     let text: String
+    init(_ text: String) {
+        self.text = text
+    }
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
             Text("•").foregroundColor(.secondary)

@@ -29,6 +29,7 @@
 		29F56C03229677BC1F157CEC /* HapticFeedback.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAD745CF110FC8C25A5B34D8 /* HapticFeedback.swift */; };
 		2CE92CA32ECA7A47DFCDC75D /* VoiceBrevity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56B29407D876006792AC2E1A /* VoiceBrevity.swift */; };
 		30442E82FFAD470C97955E08 /* DocumentsSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D90D9F1BC899853EFD1C56C0 /* DocumentsSettingsView.swift */; };
+		3069D5D002C64029E1A09728 /* Config.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60E2210A5A20177647BDB5AD /* Config.swift */; };
 		313177DDBE794549925682FA /* GemmaSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1BFC8380B5BDA0778E04EAB /* GemmaSettingsView.swift */; };
 		33D67E4757C03873F8FED385 /* FluidAudio in Frameworks */ = {isa = PBXBuildFile; productRef = FB9F1A1944B40CA1BC2E7998 /* FluidAudio */; };
 		341497F0AA31AE9C6E137386 /* MemoriesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 484468B5604EFF4051074762 /* MemoriesView.swift */; };
@@ -211,6 +212,7 @@
 		5D83F733F1799E2675A34CC4 /* OpenAISettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenAISettingsView.swift; sourceTree = "<group>"; };
 		601D21AA8114E457F40C6C4A /* VoiceAgentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceAgentView.swift; sourceTree = "<group>"; };
 		605D6841BA373D249632606F /* TimerTool.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimerTool.swift; sourceTree = "<group>"; };
+		60E2210A5A20177647BDB5AD /* Config.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Config.swift; sourceTree = "<group>"; };
 		6102B753E2737E698B780C8E /* HermesSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HermesSettingsView.swift; sourceTree = "<group>"; };
 		6188DD26571BACB30096654D /* Conversation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Conversation.swift; sourceTree = "<group>"; };
 		622F8B1B7C0C2E735C8FF4AD /* WeatherService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeatherService.swift; sourceTree = "<group>"; };
@@ -398,6 +400,7 @@
 		1809BD830DBC630F8C825889 /* Config */ = {
 			isa = PBXGroup;
 			children = (
+				60E2210A5A20177647BDB5AD /* Config.swift */,
 				7376B3EE1F53DF1BD56B1095 /* Constants.swift */,
 			);
 			path = Config;
@@ -999,6 +1002,7 @@
 				88419FB22964F22C4FB748C2 /* ClipboardTool.swift in Sources */,
 				F7AB848D2FF4A3A019358670 /* CloudChat.swift in Sources */,
 				49745C2C8A2C387CABD1BF22 /* CloudTTSService.swift in Sources */,
+				3069D5D002C64029E1A09728 /* Config.swift in Sources */,
 				6519611A820377A7F60DCEEF /* ConnectMethodRow.swift in Sources */,
 				AF2C901CA288086B7EBA6083 /* Constants.swift in Sources */,
 				6627E81162A701E7EA1E6669 /* ContextualNoteTool.swift in Sources */,

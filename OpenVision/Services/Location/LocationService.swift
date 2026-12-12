@@ -142,12 +142,16 @@ final class LocationService: NSObject, ObservableObject, CLLocationManagerDelega
 
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let location = locations.last else { return }
-        continuation?.resume(returning: location)
-        continuation = nil
+        Task { @MainActor in
+            self.continuation?.resume(returning: location)
+            self.continuation = nil
+        }
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
-        continuation?.resume(throwing: error)
-        continuation = nil
+        Task { @MainActor in
+            self.continuation?.resume(throwing: error)
+            self.continuation = nil
+        }
     }
 }

@@ -72,7 +72,26 @@ final class GrokService: ObservableObject {
         onProcessingChanged?(true)
         defer { onProcessingChanged?(false) }
 
-        let reply = try await responsesService.sendMessage(text, imageData: imageData)
+        let reply: String
+        do {
+            reply = try await responsesService.generateReply(text, imageData: imageData)
+        } catch {
+            NSLog("[Grok] Responses API failed (%@), falling back to Chat Completions", error.localizedDescription)
+            let model = settings.grokModel.isEmpty ? Self.defaultModel : settings.grokModel
+            reply = try await CloudChat.chatCompletionsReply(
+                text: text, imageData: imageData, model: model, label: "Grok"
+            ) { body in
+                try await Self.send { bearer in
+                    var request = URLRequest(url: URL(string: "\(Self.baseURL)/chat/completions")!)
+                    request.httpMethod = "POST"
+                    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                    request.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization")
+                    request.httpBody = body
+                    request.timeoutInterval = 60
+                    return request
+                }
+            }
+        }
         ConversationContext.shared.record(user: text, assistant: reply)
         onAgentMessage?(reply)
     }

@@ -24,23 +24,28 @@ final class GrokResponsesService: ObservableObject {
         isConnected = true
     }
 
-    /// Send a prompt using the Responses API with server-side tools.
-    func sendMessage(_ text: String, imageData: Data? = nil) async throws {
+    /// Generate a reply using the Responses API with server-side tools and return it.
+    func generateReply(_ text: String, imageData: Data? = nil) async throws -> String {
         let settings = SettingsManager.shared.settings
         guard settings.isGrokConfigured else { throw GrokResponsesError.notConfigured }
 
+        let model = settings.grokModel.isEmpty ? GrokService.defaultModel : settings.grokModel
+        return try await responsesAPIReply(
+            text: text,
+            imageData: imageData,
+            model: model
+        )
+    }
+
+    /// Send a prompt using the Responses API with server-side tools.
+    func sendMessage(_ text: String, imageData: Data? = nil) async throws {
         // Record the utterance for the tool registry's relative-time guard.
         NativeToolContext.shared.set(text)
 
         onProcessingChanged?(true)
         defer { onProcessingChanged?(false) }
 
-        let model = settings.grokModel.isEmpty ? GrokService.defaultModel : settings.grokModel
-        let reply = try await responsesAPIReply(
-            text: text,
-            imageData: imageData,
-            model: model
-        )
+        let reply = try await generateReply(text, imageData: imageData)
         ConversationContext.shared.record(user: text, assistant: reply)
         onAgentMessage?(reply)
     }
