@@ -823,7 +823,10 @@ final class VoiceCommandService: ObservableObject {
     /// this signal measures "no new transcript for N seconds", NOT silence — SFSpeechRecognizer
     /// emits partials in bursts with ~1s gaps mid-sentence, so anything short cuts the user off.
     private func resetSilenceTimer() {
-        guard !speechDetector.isAvailable else { return }
+        // Don't fight an already-pending fast VAD commit (0.35s), but ALWAYS arm the 2s silence
+        // safety net when VAD hasn't fired (e.g. Bluetooth HFP glasses mic where Silero VAD may
+        // miss speechStart/speechEnd).
+        guard !vadCommitPending else { return }
         silenceTimer?.invalidate()
         silenceTimer = Timer.scheduledTimer(withTimeInterval: Constants.Voice.silenceTimeout, repeats: false) { [weak self] _ in
             Task { @MainActor in

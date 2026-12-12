@@ -95,7 +95,7 @@ enum Constants {
         /// for N seconds", not silence, and SFSpeechRecognizer emits partials in bursts with ~1s
         /// gaps mid-sentence, so it has to stay long or it cuts the user off. With VAD the turn is
         /// committed from real end-of-speech plus `vadCommitGrace` instead.
-        static let silenceTimeout: TimeInterval = 4.0
+        static let silenceTimeout: TimeInterval = 2.0
 
         /// Extra wait after VAD reports end-of-speech before committing the turn (seconds).
         ///
