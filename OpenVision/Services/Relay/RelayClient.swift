@@ -139,7 +139,8 @@ final class RelayClient: ObservableObject {
         connectionState = .connecting
 
         let settings = SettingsManager.shared.settings
-        var urlString = "\(settings.relayURL)/api/stream?channel=ios-openvision"
+        let baseURL = settings.relayURL.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        var urlString = "\(baseURL)/api/stream?channel=ios-openvision"
         if let lastEventId = lastEventId {
             urlString += "&lastEventId=\(lastEventId)"
         }
@@ -306,7 +307,36 @@ final class RelayClient: ObservableObject {
         }
     }
 
-    // MARK: - Polling Fallback
+    // MARK: - Connection Test & Polling Fallback
+
+    /// Test the relay connection and authentication, returning the number of queued messages on 200 OK.
+    func testConnection(relayURL: String, relaySecret: String) async throws -> Int {
+        let baseURL = relayURL.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        let secret = relaySecret.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !baseURL.isEmpty, let url = URL(string: "\(baseURL)/api/messages?channel=ios-openvision") else {
+            throw NSError(domain: "RelayClient", code: -1, userInfo: [NSLocalizedDescriptionKey: "Invalid Relay URL."])
+        }
+        guard !secret.isEmpty else {
+            throw NSError(domain: "RelayClient", code: -2, userInfo: [NSLocalizedDescriptionKey: "Relay Secret is empty."])
+        }
+
+        var request = URLRequest(url: url)
+        let authValue = secret.lowercased().hasPrefix("bearer ") ? "Bearer \(secret.dropFirst(7).trimmingCharacters(in: .whitespaces))" : "Bearer \(secret)"
+        request.setValue(authValue, forHTTPHeaderField: "Authorization")
+        request.timeoutInterval = 15
+
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw NSError(domain: "RelayClient", code: -3, userInfo: [NSLocalizedDescriptionKey: "No HTTP response."])
+        }
+        guard (200...299).contains(http.statusCode) else {
+            let body = String(data: data, encoding: .utf8) ?? ""
+            let msg = body.isEmpty ? "HTTP \(http.statusCode)" : "HTTP \(http.statusCode): \(body)"
+            throw NSError(domain: "RelayClient", code: http.statusCode, userInfo: [NSLocalizedDescriptionKey: msg])
+        }
+        let messages = (try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]) ?? []
+        return messages.count
+    }
 
     /// Poll for messages as a fallback when SSE is not available.
     func pollMessages(since: Date? = nil) async -> [RelayMessage] {
@@ -314,7 +344,8 @@ final class RelayClient: ObservableObject {
         guard !settings.relayURL.isEmpty,
               !settings.relaySecret.isEmpty else { return [] }
 
-        var urlString = "\(settings.relayURL)/api/messages?channel=ios-openvision"
+        let baseURL = settings.relayURL.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        var urlString = "\(baseURL)/api/messages?channel=ios-openvision"
         if let since = since {
             let formatter = ISO8601DateFormatter()
             urlString += "&since=\(formatter.string(from: since))"

@@ -2,17 +2,19 @@
 // Outbound "Tell Elon" agent bridge settings.
 
 import SwiftUI
+import UIKit
 
 struct AgentBridgeSettingsView: View {
     @EnvironmentObject var settingsManager: SettingsManager
+    @ObservedObject private var agentBridge = AgentBridgeService.shared
     @Environment(\.dismiss) private var dismiss
 
     @State private var webhookURL = SettingsManager.shared.settings.agentWebhookURL
     @State private var webhookSecret = SettingsManager.shared.settings.agentWebhookSecret
     @State private var showSecret = false
-    @State private var lastSentAt = AgentBridgeService.shared.lastSentAt
-    @State private var lastTarget = AgentBridgeService.shared.lastTarget
-    @State private var lastError = AgentBridgeService.shared.lastError
+    @State private var isTesting = false
+    @State private var testStatusMessage: String?
+    @State private var testSucceeded = false
 
     var body: some View {
         Form {
@@ -21,7 +23,7 @@ struct AgentBridgeSettingsView: View {
                     Text("Webhook URL")
                         .font(.caption)
                         .foregroundColor(.secondary)
-                    TextField("https://your-orchestrator.example.com/webhook", text: $webhookURL)
+                    TextField("https://api2.cursor.sh/automations/webhook/...", text: $webhookURL)
                         .autocapitalization(.none)
                         .autocorrectionDisabled()
                         .textContentType(.URL)
@@ -34,13 +36,18 @@ struct AgentBridgeSettingsView: View {
                     HStack {
                         if showSecret {
                             TextField("Secret", text: $webhookSecret)
+                                .autocapitalization(.none)
+                                .autocorrectionDisabled()
                         } else {
                             SecureField("Secret", text: $webhookSecret)
+                                .autocapitalization(.none)
+                                .autocorrectionDisabled()
                         }
                         Button { showSecret.toggle() } label: {
                             Image(systemName: showSecret ? "eye.slash" : "eye")
                                 .foregroundColor(.secondary)
                         }
+                        .buttonStyle(.borderless)
                     }
                 }
             } header: {
@@ -64,7 +71,7 @@ struct AgentBridgeSettingsView: View {
             }
 
             Section {
-                if let lastSentAt {
+                if let lastSentAt = agentBridge.lastSentAt {
                     HStack {
                         Text("Last Sent")
                         Spacer()
@@ -72,7 +79,7 @@ struct AgentBridgeSettingsView: View {
                             .foregroundColor(.secondary)
                     }
                 }
-                if let lastTarget {
+                if let lastTarget = agentBridge.lastTarget {
                     HStack {
                         Text("Target Bot")
                         Spacer()
@@ -80,16 +87,17 @@ struct AgentBridgeSettingsView: View {
                             .foregroundColor(.secondary)
                     }
                 }
-                if let lastError {
-                    HStack {
+                if let lastError = agentBridge.lastError {
+                    HStack(alignment: .top) {
                         Text("Last Error")
                         Spacer()
                         Text(lastError)
                             .foregroundColor(.red)
                             .font(.caption)
+                            .multilineTextAlignment(.trailing)
                     }
                 }
-                if lastSentAt == nil && lastError == nil {
+                if agentBridge.lastSentAt == nil && agentBridge.lastError == nil {
                     Text("No commands sent yet")
                         .foregroundColor(.secondary)
                 }
@@ -98,57 +106,87 @@ struct AgentBridgeSettingsView: View {
             }
 
             Section {
-                Button("Test Webhook") {
+                Button {
+                    saveSettings()
+                    isTesting = true
+                    testStatusMessage = nil
                     Task {
                         let testPayload = AgentBridgePayload(
                             text: "Test message from OpenVision",
                             bot: "Elon",
                             location: SettingsManager.shared.settings.cachedLocation.isEmpty ? nil : SettingsManager.shared.settings.cachedLocation,
                             timestamp: Date(),
-                            deviceId: await getDeviceId(),
+                            deviceId: UIDevice.current.identifierForVendor?.uuidString ?? "unknown-device",
                             replyChannel: "ios-openvision"
                         )
                         do {
-                            try await sendTestWebhook(testPayload)
+                            let statusCode = try await sendTestWebhook(testPayload)
                             await MainActor.run {
-                                lastError = nil
+                                isTesting = false
+                                testSucceeded = true
+                                testStatusMessage = "Webhook delivered (HTTP \(statusCode))"
                             }
                         } catch {
                             await MainActor.run {
-                                lastError = error.localizedDescription
+                                isTesting = false
+                                testSucceeded = false
+                                testStatusMessage = error.localizedDescription
                             }
                         }
                     }
+                } label: {
+                    HStack {
+                        Text("Test Webhook")
+                        Spacer()
+                        if isTesting {
+                            ProgressView()
+                        }
+                    }
                 }
-                .disabled(webhookURL.isEmpty || webhookSecret.isEmpty)
+                .disabled(isTesting || webhookURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+                if let testStatusMessage {
+                    Label(testStatusMessage, systemImage: testSucceeded ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        .foregroundColor(testSucceeded ? .green : .red)
+                        .font(.caption)
+                }
             } header: {
                 Text("Testing")
             }
         }
         .navigationTitle("Agent Bridge")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Save") {
+                    saveSettings()
+                    dismiss()
+                }
+            }
+        }
         .onDisappear {
-            settingsManager.settings.agentWebhookURL = webhookURL.trimmingCharacters(in: .whitespacesAndNewlines)
-            settingsManager.settings.agentWebhookSecret = webhookSecret
-            settingsManager.saveNow()
+            saveSettings()
         }
     }
 
-    private func getDeviceId() async -> String {
-        if let uuid = UIDevice.current.identifierForVendor?.uuidString {
-            return uuid
-        }
-        return "unknown-device"
+    private func saveSettings() {
+        settingsManager.settings.agentWebhookURL = webhookURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        settingsManager.settings.agentWebhookSecret = webhookSecret.trimmingCharacters(in: .whitespacesAndNewlines)
+        settingsManager.saveNow()
     }
 
-    private func sendTestWebhook(_ payload: AgentBridgePayload) async throws {
-        guard let url = URL(string: webhookURL) else { return }
+    private func sendTestWebhook(_ payload: AgentBridgePayload) async throws -> Int {
+        let trimmedURL = webhookURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: trimmedURL) else { throw AgentBridgeError.badURL }
         let request = try AgentBridgeService.makeRequest(url: url, secret: webhookSecret, payload: payload)
 
-        let (_, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
-            throw AgentBridgeError.httpError((response as? HTTPURLResponse)?.statusCode ?? 0, "Test failed")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw AgentBridgeError.noResponse }
+        guard (200...299).contains(http.statusCode) else {
+            let body = String(data: data, encoding: .utf8) ?? "Test failed"
+            throw AgentBridgeError.httpError(http.statusCode, body)
         }
+        return http.statusCode
     }
 }
 

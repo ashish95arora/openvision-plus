@@ -5,14 +5,16 @@ import SwiftUI
 
 struct RelaySettingsView: View {
     @EnvironmentObject var settingsManager: SettingsManager
+    @ObservedObject private var relayClient = RelayClient.shared
     @Environment(\.dismiss) private var dismiss
 
     @State private var relayURL = SettingsManager.shared.settings.relayURL
     @State private var relaySecret = SettingsManager.shared.settings.relaySecret
     @State private var listeningMode = SettingsManager.shared.settings.relayListeningMode
     @State private var showSecret = false
-    @State private var connectionState = RelayClient.shared.connectionState
-    @State private var lastMessage = RelayClient.shared.lastMessage
+    @State private var isTesting = false
+    @State private var testStatusMessage: String?
+    @State private var testSucceeded = false
 
     var body: some View {
         Form {
@@ -21,7 +23,7 @@ struct RelaySettingsView: View {
                     Text("Relay URL")
                         .font(.caption)
                         .foregroundColor(.secondary)
-                    TextField("https://your-relay.vercel.app", text: $relayURL)
+                    TextField("https://relay-eta-red.vercel.app", text: $relayURL)
                         .autocapitalization(.none)
                         .autocorrectionDisabled()
                         .textContentType(.URL)
@@ -34,31 +36,40 @@ struct RelaySettingsView: View {
                     HStack {
                         if showSecret {
                             TextField("Secret", text: $relaySecret)
+                                .autocapitalization(.none)
+                                .autocorrectionDisabled()
                         } else {
                             SecureField("Secret", text: $relaySecret)
+                                .autocapitalization(.none)
+                                .autocorrectionDisabled()
                         }
                         Button { showSecret.toggle() } label: {
                             Image(systemName: showSecret ? "eye.slash" : "eye")
                                 .foregroundColor(.secondary)
                         }
+                        .buttonStyle(.borderless)
                     }
                 }
             } header: {
                 Text("Configuration")
             } footer: {
-                Text("The relay service receives async bot replies and streams them to this device via SSE. Deploy /relay to Vercel with Upstash Redis. Secret stored in Keychain.")
+                Text("The relay service receives async bot replies and streams them to this device via SSE. Secret is stored securely in Keychain.")
             }
 
             Section {
                 Picker("Listening Mode", selection: $listeningMode) {
                     ForEach(RelayListeningMode.allCases) { mode in
-                        VStack(alignment: .leading) {
-                            Text(mode.displayName).tag(mode)
-                            Text(mode.description).font(.caption).foregroundColor(.secondary)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(mode.displayName)
+                            Text(mode.description)
+                                .font(.caption)
+                                .foregroundColor(.secondary)
                         }
+                        .tag(mode)
                     }
                 }
                 .pickerStyle(.inline)
+                .labelsHidden()
             } header: {
                 Text("Listening Mode")
             } footer: {
@@ -69,10 +80,21 @@ struct RelaySettingsView: View {
                 HStack {
                     Text("Connection")
                     Spacer()
-                    ConnectionBadge(state: connectionState)
+                    ConnectionBadge(state: relayClient.connectionState)
                 }
 
-                if let lastMessage {
+                if let lastError = relayClient.lastError, !lastError.isEmpty {
+                    HStack(alignment: .top) {
+                        Text("Last Error")
+                        Spacer()
+                        Text(lastError)
+                            .foregroundColor(.red)
+                            .font(.caption)
+                            .multilineTextAlignment(.trailing)
+                    }
+                }
+
+                if let lastMessage = relayClient.lastMessage {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Last Message")
                             .font(.caption)
@@ -92,25 +114,51 @@ struct RelaySettingsView: View {
             }
 
             Section {
-                Button("Test Connection") {
+                Button {
+                    saveSettings()
+                    isTesting = true
+                    testStatusMessage = nil
                     Task {
-                        let messages = await RelayClient.shared.pollMessages()
-                        await MainActor.run {
-                            if messages.isEmpty {
-                                // No messages is OK for test
+                        do {
+                            let count = try await relayClient.testConnection(relayURL: relayURL, relaySecret: relaySecret)
+                            await MainActor.run {
+                                isTesting = false
+                                testSucceeded = true
+                                testStatusMessage = "Connected (HTTP 200, \(count) message\(count == 1 ? "" : "s"))"
+                            }
+                        } catch {
+                            await MainActor.run {
+                                isTesting = false
+                                testSucceeded = false
+                                testStatusMessage = error.localizedDescription
                             }
                         }
                     }
+                } label: {
+                    HStack {
+                        Text("Test Connection")
+                        Spacer()
+                        if isTesting {
+                            ProgressView()
+                        }
+                    }
                 }
-                .disabled(relayURL.isEmpty || relaySecret.isEmpty)
+                .disabled(isTesting || relayURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || relaySecret.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+                if let testStatusMessage {
+                    Label(testStatusMessage, systemImage: testSucceeded ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        .foregroundColor(testSucceeded ? .green : .red)
+                        .font(.caption)
+                }
 
                 Button("Start Listening Now") {
-                    RelayClient.shared.startListening()
+                    saveSettings()
+                    relayClient.startListening()
                 }
-                .disabled(relayURL.isEmpty || relaySecret.isEmpty)
+                .disabled(relayURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || relaySecret.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
 
                 Button("Stop Listening", role: .destructive) {
-                    RelayClient.shared.stopListening()
+                    relayClient.stopListening()
                 }
             } header: {
                 Text("Controls")
@@ -118,16 +166,28 @@ struct RelaySettingsView: View {
         }
         .navigationTitle("Relay Service")
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear {
-            connectionState = RelayClient.shared.connectionState
-            lastMessage = RelayClient.shared.lastMessage
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Save") {
+                    saveSettings()
+                    dismiss()
+                }
+            }
         }
-        .onDisappear {
-            settingsManager.settings.relayURL = relayURL.trimmingCharacters(in: .whitespacesAndNewlines)
-            settingsManager.settings.relaySecret = relaySecret
-            settingsManager.settings.relayListeningMode = listeningMode
+        .onChange(of: listeningMode) { _, newValue in
+            settingsManager.settings.relayListeningMode = newValue
             settingsManager.saveNow()
         }
+        .onDisappear {
+            saveSettings()
+        }
+    }
+
+    private func saveSettings() {
+        settingsManager.settings.relayURL = relayURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        settingsManager.settings.relaySecret = relaySecret.trimmingCharacters(in: .whitespacesAndNewlines)
+        settingsManager.settings.relayListeningMode = listeningMode
+        settingsManager.saveNow()
     }
 }
 
