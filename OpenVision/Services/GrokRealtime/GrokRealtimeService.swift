@@ -184,31 +184,39 @@ final class GrokRealtimeService: ObservableObject {
         }
         systemPrompt += "The current time is \(ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: [.withInternetDateTime]))."
 
+        let voice = settings.grokRealtimeVoice.isEmpty ? "ara" : settings.grokRealtimeVoice
         let sessionConfig: [String: Any] = [
             "type": "session.update",
             "event_id": UUID().uuidString,
             "session": [
-                "modalities": ["text", "audio"],
                 "instructions": systemPrompt,
-                "voice": settings.grokRealtimeVoice.isEmpty ? "ara" : settings.grokRealtimeVoice,
-                "input_audio_format": "pcm16",
-                "output_audio_format": "pcm16",
-                "input_audio_transcription": [
-                    "model": "grok-voice-latest"
+                "voice": voice,
+                "audio": [
+                    "input": [
+                        "format": [
+                            "type": "audio/pcm",
+                            "rate": 24000
+                        ]
+                    ],
+                    "output": [
+                        "format": [
+                            "type": "audio/pcm",
+                            "rate": 24000
+                        ]
+                    ]
                 ],
                 "turn_detection": [
                     "type": "server_vad",
                     "threshold": 0.5,
                     "prefix_padding_ms": 300,
-                    "silence_duration_ms": 800
+                    "silence_duration_ms": 500,
+                    "create_response": true,
+                    "interrupt_response": true
                 ],
                 "tools": [
                     ["type": "web_search"],
                     ["type": "x_search"]
-                ],
-                "tool_choice": "auto",
-                "temperature": 0.8,
-                "max_response_output_tokens": 400
+                ]
             ]
         ]
         try await sendEvent(sessionConfig)
@@ -278,7 +286,13 @@ final class GrokRealtimeService: ObservableObject {
                     }
                 }
             }
+        case "input_audio_buffer.speech_started":
+            NSLog("[GrokRealtime] Speech started")
+            stopIdleTimer()
+        case "input_audio_buffer.speech_stopped":
+            NSLog("[GrokRealtime] Speech stopped")
         case "response.output_audio.delta", "response.audio.delta":
+            stopIdleTimer()
             if let base64 = json["delta"] as? String,
                let audioData = Data(base64Encoded: base64),
                !audioData.isEmpty {
@@ -290,18 +304,19 @@ final class GrokRealtimeService: ObservableObject {
             }
         case "response.output_audio_transcript.done", "response.audio_transcript.done":
             if let transcript = json["transcript"] as? String, !transcript.isEmpty {
+                NSLog("[GrokRealtime] Assistant: %@", transcript)
                 onAgentMessage?(transcript)
             }
         case "conversation.item.input_audio_transcription.completed":
             if let transcript = json["transcript"] as? String, !transcript.isEmpty {
+                NSLog("[GrokRealtime] User: %@", transcript)
                 onUserTranscript?(transcript)
                 checkForEndPhrase(transcript)
             }
         case "response.done", "response.output_audio.done":
-            // Response complete
+            // Response complete — arm idle timer for next turn
             startIdleTimer()
-        case "ping", "conversation.created", "input_audio_buffer.speech_started",
-             "input_audio_buffer.speech_stopped", "input_audio_buffer.committed",
+        case "ping", "conversation.created", "input_audio_buffer.committed",
              "response.created", "response.output_item.added", "response.output_item.done",
              "response.content_part.added", "response.content_part.done",
              "conversation.item.added", "conversation.item.input_audio_transcription.updated":
