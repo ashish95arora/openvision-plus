@@ -31,6 +31,7 @@ final class GrokRealtimeService: ObservableObject {
     private var sessionId: String?
     private var isSessionActive = false
     private var reconnectAttempt = 0
+    private var sentAudioChunkCount = 0
     private let maxReconnectAttempts = 3
     private var idleTimer: Timer?
     private let idleTimeout: TimeInterval = 30 // configurable via settings
@@ -207,7 +208,7 @@ final class GrokRealtimeService: ObservableObject {
                 ],
                 "turn_detection": [
                     "type": "server_vad",
-                    "threshold": 0.5,
+                    "threshold": 0.3,
                     "prefix_padding_ms": 300,
                     "silence_duration_ms": 500,
                     "create_response": true,
@@ -369,6 +370,10 @@ final class GrokRealtimeService: ObservableObject {
         ]
         do {
             try await sendEvent(event)
+            sentAudioChunkCount += 1
+            if sentAudioChunkCount == 1 || sentAudioChunkCount % 50 == 0 {
+                NSLog("[GrokRealtime] Sent audio chunk #%d (%d bytes)", sentAudioChunkCount, data.count)
+            }
         } catch {
             NSLog("[GrokRealtime] Send audio error: %@", "\(error)")
         }
