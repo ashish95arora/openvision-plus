@@ -62,10 +62,11 @@ final class AgentBridgeService: ObservableObject {
         // Build payload
         let payload = AgentBridgePayload(
             text: message,
+            bot: targetBot,
             location: settings.locationEnabled ? settings.cachedLocation : nil,
             timestamp: Date(),
             deviceId: await getDeviceId(),
-            replyChannel: "ios-openvision-\(targetBot.lowercased())"
+            replyChannel: "ios-openvision"
         )
 
         do {
@@ -124,6 +125,7 @@ final class AgentBridgeService: ObservableObject {
 
 struct AgentBridgePayload: Codable {
     let text: String
+    let bot: String?
     let location: String?
     let timestamp: Date
     let deviceId: String

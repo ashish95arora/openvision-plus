@@ -102,10 +102,11 @@ struct AgentBridgeSettingsView: View {
                     Task {
                         let testPayload = AgentBridgePayload(
                             text: "Test message from OpenVision",
+                            bot: "Elon",
                             location: SettingsManager.shared.settings.cachedLocation.isEmpty ? nil : SettingsManager.shared.settings.cachedLocation,
                             timestamp: Date(),
                             deviceId: await getDeviceId(),
-                            replyChannel: "ios-openvision-test"
+                            replyChannel: "ios-openvision"
                         )
                         do {
                             try await sendTestWebhook(testPayload)

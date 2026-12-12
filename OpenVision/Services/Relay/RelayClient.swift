@@ -43,12 +43,18 @@ final class RelayClient: ObservableObject {
         let channel: String
         let text: String
         let kind: String // "progress" or "final"
+        let bot: String?
         let timestamp: Date
         let eventId: String?
 
         var displayText: String {
-            // Extract bot name from channel if possible
-            let botName = channel.replacingOccurrences(of: "ios-openvision-", with: "").capitalized
+            let botName: String
+            if let bot, !bot.isEmpty {
+                botName = bot
+            } else {
+                let suffix = channel.replacingOccurrences(of: "ios-openvision-", with: "")
+                botName = (suffix.isEmpty || suffix == "ios-openvision") ? "Elon" : suffix.capitalized
+            }
             return "\(botName) says: \(text)"
         }
     }
@@ -225,6 +231,7 @@ final class RelayClient: ObservableObject {
             channel: channel,
             text: text,
             kind: kind,
+            bot: json["bot"] as? String,
             timestamp: timestamp,
             eventId: lastEventId
         )
@@ -335,7 +342,7 @@ final class RelayClient: ObservableObject {
                       let timestamp = ISO8601DateFormatter().date(from: timestampStr) else {
                     return nil
                 }
-                return RelayMessage(channel: channel, text: text, kind: kind, timestamp: timestamp, eventId: dict["eventId"] as? String)
+                return RelayMessage(channel: channel, text: text, kind: kind, bot: dict["bot"] as? String, timestamp: timestamp, eventId: dict["eventId"] as? String)
             }
         } catch {
             NSLog("[Relay] Poll error: %@", "\(error)")

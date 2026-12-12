@@ -6,14 +6,9 @@
   "framework": null,
   "regions": ["iad1"],
   "functions": {
-    "api/index.ts": {
+    "api/*.ts": {
       "maxDuration": 60
     }
   },
-  "outputDirectory": ".",
-  "env": {
-    "RELAY_SECRET": "RELAY_SECRET",
-    "UPSTASH_REDIS_REST_URL": "UPSTASH_REDIS_REST_URL",
-    "UPSTASH_REDIS_REST_TOKEN": "UPSTASH_REDIS_REST_TOKEN"
-  }
+  "outputDirectory": "."
 }
