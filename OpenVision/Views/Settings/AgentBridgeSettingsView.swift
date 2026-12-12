@@ -46,7 +46,7 @@ struct AgentBridgeSettingsView: View {
             } header: {
                 Text("Configuration")
             } footer: {
-                Text("The webhook receives POST requests with JSON: {text, bot, location, timestamp, deviceId, replyChannel}. Sends Authorization: Bearer <secret> (Grok Bot compatible) and X-Webhook-Secret headers. Stored securely in Keychain.")
+                Text("The webhook receives POST requests with JSON: {text, bot, location, timestamp, deviceId, replyChannel}. Sends Authorization: Bearer <secret> header. Stored securely in Keychain.")
             }
 
             Section {

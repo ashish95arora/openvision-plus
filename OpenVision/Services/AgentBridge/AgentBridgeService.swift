@@ -89,9 +89,16 @@ final class AgentBridgeService: ObservableObject {
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        if !secret.isEmpty {
-            request.setValue("Bearer \(secret)", forHTTPHeaderField: "Authorization")
-            request.setValue(secret, forHTTPHeaderField: "X-Webhook-Secret")
+        let trimmedSecret = secret.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedSecret.isEmpty {
+            let authValue: String
+            if trimmedSecret.lowercased().hasPrefix("bearer ") {
+                let token = trimmedSecret.dropFirst("bearer ".count).trimmingCharacters(in: .whitespaces)
+                authValue = "Bearer \(token)"
+            } else {
+                authValue = "Bearer \(trimmedSecret)"
+            }
+            request.setValue(authValue, forHTTPHeaderField: "Authorization")
         }
         request.timeoutInterval = 15
 

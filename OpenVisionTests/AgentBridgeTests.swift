@@ -6,8 +6,8 @@ import XCTest
 
 final class AgentBridgeTests: XCTestCase {
 
-    func testWebhookRequestIncludesBearerAndWebhookSecretHeaders() throws {
-        let url = URL(string: "https://example.com/webhook")!
+    func testWebhookRequestIncludesBearerHeaderOnly() throws {
+        let url = URL(string: "https://api2.cursor.sh/automations/webhook/test")!
         let payload = AgentBridgePayload(
             text: "check rent bot",
             bot: "Elon",
@@ -17,18 +17,36 @@ final class AgentBridgeTests: XCTestCase {
             replyChannel: "ios-openvision"
         )
 
-        let request = try AgentBridgeService.makeRequest(url: url, secret: "grok-secret-123", payload: payload)
+        let request = try AgentBridgeService.makeRequest(url: url, secret: "cursor-secret-123", payload: payload)
 
         XCTAssertEqual(request.httpMethod, "POST")
         XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "application/json")
-        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer grok-secret-123")
-        XCTAssertEqual(request.value(forHTTPHeaderField: "X-Webhook-Secret"), "grok-secret-123")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer cursor-secret-123")
+        XCTAssertNil(request.value(forHTTPHeaderField: "X-Webhook-Secret"))
 
         let body = try XCTUnwrap(request.httpBody)
         let json = try XCTUnwrap(try JSONSerialization.jsonObject(with: body) as? [String: Any])
         XCTAssertEqual(json["text"] as? String, "check rent bot")
         XCTAssertEqual(json["bot"] as? String, "Elon")
         XCTAssertEqual(json["replyChannel"] as? String, "ios-openvision")
+    }
+
+    func testWebhookRequestDoesNotDuplicateBearerPrefix() throws {
+        let url = URL(string: "https://api2.cursor.sh/automations/webhook/test")!
+        let payload = AgentBridgePayload(
+            text: "ping",
+            bot: "Elon",
+            location: nil,
+            timestamp: Date(),
+            deviceId: "device-123",
+            replyChannel: "ios-openvision"
+        )
+
+        let request1 = try AgentBridgeService.makeRequest(url: url, secret: "Bearer cursor-secret-123", payload: payload)
+        XCTAssertEqual(request1.value(forHTTPHeaderField: "Authorization"), "Bearer cursor-secret-123")
+
+        let request2 = try AgentBridgeService.makeRequest(url: url, secret: "bearer  cursor-secret-123 ", payload: payload)
+        XCTAssertEqual(request2.value(forHTTPHeaderField: "Authorization"), "Bearer cursor-secret-123")
     }
 
     func testWebhookRequestOmitsAuthHeadersWhenSecretIsEmpty() throws {
