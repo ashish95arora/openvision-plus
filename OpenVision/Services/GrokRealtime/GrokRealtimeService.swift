@@ -12,6 +12,8 @@ final class GrokRealtimeService: ObservableObject {
 
     /// Called with the assistant's reply text (for transcript display).
     var onAgentMessage: ((String) -> Void)?
+    /// Called with the user's transcribed speech in multi-turn Realtime mode.
+    var onUserTranscript: ((String) -> Void)?
     /// Called when processing starts/stops.
     var onProcessingChanged: ((Bool) -> Void)?
     /// Called when audio data is received from the model (for playback).
@@ -196,7 +198,10 @@ final class GrokRealtimeService: ObservableObject {
                     "prefix_padding_ms": 300,
                     "silence_duration_ms": 800
                 ],
-                "tools": [], // Tools not supported in realtime yet; use text backend for tools
+                "tools": [
+                    ["type": "web_search"],
+                    ["type": "x_search"]
+                ],
                 "tool_choice": "auto",
                 "temperature": 0.8,
                 "max_response_output_tokens": 400
@@ -285,6 +290,7 @@ final class GrokRealtimeService: ObservableObject {
             }
         case "conversation.item.input_audio_transcription.completed":
             if let transcript = json["transcript"] as? String, !transcript.isEmpty {
+                onUserTranscript?(transcript)
                 checkForEndPhrase(transcript)
             }
         case "response.done", "response.output_audio.done":
@@ -335,13 +341,15 @@ final class GrokRealtimeService: ObservableObject {
     }
 
     func sendAudio(_ data: Data) async {
-        guard isSessionActive, let webSocketTask, webSocketTask.state == .running else { return }
+        guard isSessionActive, let webSocketTask, webSocketTask.state == .running, !data.isEmpty else { return }
 
-        // Send audio as binary message (base64 encoded for JSON)
-        // Actually, the xAI realtime API expects binary audio frames directly
-        // Let's send as binary WebSocket message
+        // xAI Realtime API expects base64 PCM16 audio inside input_audio_buffer.append JSON events.
+        let event: [String: Any] = [
+            "type": "input_audio_buffer.append",
+            "audio": data.base64EncodedString()
+        ]
         do {
-            try await webSocketTask.send(.data(data))
+            try await sendEvent(event)
         } catch {
             NSLog("[GrokRealtime] Send audio error: %@", "\(error)")
         }

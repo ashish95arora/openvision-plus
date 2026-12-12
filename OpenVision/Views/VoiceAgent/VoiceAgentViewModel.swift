@@ -160,6 +160,10 @@ final class VoiceAgentViewModel: ObservableObject {
             guard let self else { return }
             self.aiTranscript = message
         }
+        grokRealtime.onUserTranscript = { [weak self] transcript in
+            guard let self else { return }
+            self.userTranscript = transcript
+        }
         grokRealtime.onAudioReceived = { [weak self] data in
             self?.audioPlayback.playAudio(data: data)
         }
@@ -173,9 +177,13 @@ final class VoiceAgentViewModel: ObservableObject {
         }
         grokRealtime.onDisconnected = { [weak self] in
             guard let self else { return }
-            if self.isSessionActive && self.settingsManager.settings.aiBackend == .grok {
-                // Fall back to text mode
-                self.speakResponse("Realtime disconnected. Falling back to text mode.")
+            self.audioCapture.stopCapture()
+            self.audioCapture.onAudioCaptured = nil
+            self.audioPlayback.teardown()
+            self.isSessionActive = false
+            self.agentState = .idle
+            if self.settingsManager.settings.wakeWordEnabled && !self.voiceCommandService.isListening {
+                try? self.voiceCommandService.startListening()
             }
         }
     }

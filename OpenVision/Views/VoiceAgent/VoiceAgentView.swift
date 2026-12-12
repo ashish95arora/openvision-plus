@@ -321,11 +321,14 @@ struct VoiceAgentView: View {
             SwirlOrb(mode: orbMode, size: 250)
                 .onTapGesture { viewModel.toggleSession() }
 
-            // Status text
-            Text(viewModel.agentState.displayText)
-                .font(.title3)
-                .fontWeight(.medium)
-                .foregroundColor(Theme.textPrimary)
+            // Status text (hidden while floating transcript overlay is visible to prevent overlap)
+            if !(settingsManager.settings.showTranscripts
+                 && (!viewModel.userTranscript.isEmpty || !viewModel.aiTranscript.isEmpty || viewModel.agentState == .thinking)) {
+                Text(viewModel.agentState.displayText)
+                    .font(.title3)
+                    .fontWeight(.medium)
+                    .foregroundColor(Theme.textPrimary)
+            }
 
             // Tool status
             if let tool = viewModel.currentToolName, viewModel.agentState == .toolRunning {
