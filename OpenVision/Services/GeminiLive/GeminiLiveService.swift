@@ -249,21 +249,7 @@ final class GeminiLiveService: ObservableObject {
         If the user asks you to do something beyond your capabilities, explain what you can help with instead.
         """
 
-        // Add user's custom instructions
-        let userPrompt = SettingsManager.shared.settings.userPrompt
-        if !userPrompt.isEmpty {
-            prompt += "\n\nAdditional instructions from user:\n\(userPrompt)"
-        }
-
-        // Add memories
-        let memories = SettingsManager.shared.settings.memories
-        if !memories.isEmpty {
-            prompt += "\n\nThings to remember about the user:"
-            for (key, value) in memories {
-                prompt += "\n- \(key): \(value)"
-            }
-        }
-
+        prompt += "\n\n" + Personalization.appendix(settings: SettingsManager.shared.settings)
         return prompt
     }
 

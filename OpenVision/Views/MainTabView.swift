@@ -1,97 +1,88 @@
-// OpenVision - MainTabView.swift
-// Main tab navigation: Voice Agent, Meetings, History, Settings
+// Main tab navigation: Voice, Look, Notes, History, Settings.
 
 import SwiftUI
 
 struct MainTabView: View {
-    // MARK: - Environment
-
     @EnvironmentObject var settingsManager: SettingsManager
     @EnvironmentObject var glassesManager: GlassesManager
     @EnvironmentObject var conversationManager: ConversationManager
 
-    // MARK: - State
-
+    @StateObject private var viewModel = VoiceAgentViewModel()
     @State private var selectedTab: Tab = .voice
-
-    // MARK: - Tab Enum
+    @State private var openedConversation: Conversation?
 
     enum Tab: String, CaseIterable {
         case voice = "Voice"
-        case meetings = "Meetings"
+        case look = "Look"
+        case notes = "Notes"
         case history = "History"
         case settings = "Settings"
 
         var icon: String {
             switch self {
-            case .voice: return "waveform.circle.fill"
-            case .meetings: return "note.text"
-            case .history: return "clock.fill"
-            case .settings: return "gearshape.fill"
-            }
-        }
-
-        var selectedIcon: String {
-            switch self {
-            case .voice: return "waveform.circle.fill"
-            case .meetings: return "note.text"
-            case .history: return "clock.fill"
-            case .settings: return "gearshape.fill"
+            case .voice: return "mic"
+            case .look: return "eye"
+            case .notes: return "doc.text"
+            case .history: return "rectangle"
+            case .settings: return "slider.horizontal.3"
             }
         }
     }
 
-    // MARK: - Body
-
     var body: some View {
-        TabView(selection: $selectedTab) {
-            // Voice Agent Tab
-            VoiceAgentView()
-                .tabItem {
-                    Label(Tab.voice.rawValue, systemImage: Tab.voice.icon)
+        ZStack(alignment: .bottom) {
+            Group {
+                switch selectedTab {
+                case .voice:
+                    VoiceAgentView(viewModel: viewModel, openConversation: { openedConversation = $0 })
+                case .look:
+                    LookView(viewModel: viewModel)
+                case .notes:
+                    MeetingsView()
+                case .history:
+                    ConversationListView(viewModel: viewModel)
+                case .settings:
+                    SettingsHomeView()
                 }
-                .tag(Tab.voice)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(.bottom, 78)
 
-            // Meetings Tab
-            MeetingsView()
-                .tabItem {
-                    Label(Tab.meetings.rawValue, systemImage: Tab.meetings.icon)
-                }
-                .tag(Tab.meetings)
+            tabBar
 
-            // History Tab
-            ConversationListView()
-                .tabItem {
-                    Label(Tab.history.rawValue, systemImage: Tab.history.icon)
-                }
-                .tag(Tab.history)
-
-            // Settings Tab
-            SettingsView()
-                .tabItem {
-                    Label(Tab.settings.rawValue, systemImage: Tab.settings.icon)
-                }
-                .tag(Tab.settings)
+            if let openedConversation {
+                ConversationDetailView(
+                    conversation: openedConversation,
+                    viewModel: viewModel,
+                    onClose: { self.openedConversation = nil }
+                )
+                .transition(.move(edge: .trailing))
+            }
         }
-        .tint(Theme.accent)
-        .onAppear {
-            // Customize tab bar appearance for dark mode
-            let appearance = UITabBarAppearance()
-            appearance.configureWithOpaqueBackground()
-            appearance.backgroundColor = UIColor(white: 0.05, alpha: 0.95)
+        .background(Theme.cream.ignoresSafeArea())
+    }
 
-            // Normal state
-            appearance.stackedLayoutAppearance.normal.iconColor = .gray
-            appearance.stackedLayoutAppearance.normal.titleTextAttributes = [.foregroundColor: UIColor.gray]
-
-            // Selected state — emerald accent (matches Theme.accent)
-            let accent = UIColor(red: 0.16, green: 0.85, blue: 0.47, alpha: 1)
-            appearance.stackedLayoutAppearance.selected.iconColor = accent
-            appearance.stackedLayoutAppearance.selected.titleTextAttributes = [.foregroundColor: accent]
-
-            UITabBar.appearance().standardAppearance = appearance
-            UITabBar.appearance().scrollEdgeAppearance = appearance
+    private var tabBar: some View {
+        HStack {
+            ForEach(Tab.allCases, id: \.self) { tab in
+                Button {
+                    selectedTab = tab
+                } label: {
+                    VStack(spacing: 5) {
+                        JarvisTabIcon(tab: tab, selected: selectedTab == tab)
+                        Text(tab.rawValue)
+                            .font(.jarvis(11))
+                            .foregroundColor(selectedTab == tab ? Theme.ink : Color(red: 0.54, green: 0.51, blue: 0.47))
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(tab.rawValue)
+            }
         }
+        .padding(.top, 10)
+        .padding(.bottom, 18)
+        .background(Theme.paper.opacity(0.94))
     }
 }
 
@@ -100,5 +91,4 @@ struct MainTabView: View {
         .environmentObject(SettingsManager.shared)
         .environmentObject(GlassesManager.shared)
         .environmentObject(ConversationManager.shared)
-        .preferredColorScheme(.dark)
 }

@@ -54,7 +54,9 @@ struct MeetingsView: View {
                     }
                 }
             }
-            .navigationTitle("Meetings")
+            .navigationTitle("Notes")
+            .scrollContentBackground(.hidden)
+            .background(JarvisBackground())
             .searchable(text: $searchText, prompt: "Search meetings")
             .animation(.default, value: controller.isActive)
         }

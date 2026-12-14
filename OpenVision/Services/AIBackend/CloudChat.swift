@@ -112,8 +112,7 @@ enum CloudChat {
             parts.append(settings.cachedLocation)
         }
 
-        let custom = settings.userPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !custom.isEmpty { parts.append(custom) }
+        parts.append(Personalization.appendix(settings: settings))
         return parts.joined(separator: "\n\n")
     }
 

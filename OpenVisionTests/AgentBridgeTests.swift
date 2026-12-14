@@ -14,7 +14,8 @@ final class AgentBridgeTests: XCTestCase {
             location: "San Francisco, CA",
             timestamp: Date(timeIntervalSince1970: 1_700_000_000),
             deviceId: "device-123",
-            replyChannel: "ios-openvision"
+            replyChannel: "ios-openvision",
+            instructions: "Put links at the bottom."
         )
 
         let request = try AgentBridgeService.makeRequest(url: url, secret: "cursor-secret-123", payload: payload)
@@ -29,6 +30,7 @@ final class AgentBridgeTests: XCTestCase {
         XCTAssertEqual(json["text"] as? String, "check rent bot")
         XCTAssertEqual(json["bot"] as? String, "Elon")
         XCTAssertEqual(json["replyChannel"] as? String, "ios-openvision")
+        XCTAssertEqual(json["instructions"] as? String, "Put links at the bottom.")
     }
 
     func testWebhookRequestDoesNotDuplicateBearerPrefix() throws {
@@ -39,7 +41,8 @@ final class AgentBridgeTests: XCTestCase {
             location: nil,
             timestamp: Date(),
             deviceId: "device-123",
-            replyChannel: "ios-openvision"
+            replyChannel: "ios-openvision",
+            instructions: nil
         )
 
         let request1 = try AgentBridgeService.makeRequest(url: url, secret: "Bearer cursor-secret-123", payload: payload)
@@ -57,7 +60,8 @@ final class AgentBridgeTests: XCTestCase {
             location: nil,
             timestamp: Date(),
             deviceId: "device-123",
-            replyChannel: "ios-openvision"
+            replyChannel: "ios-openvision",
+            instructions: nil
         )
 
         let request = try AgentBridgeService.makeRequest(url: url, secret: "", payload: payload)

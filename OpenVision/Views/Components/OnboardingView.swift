@@ -39,7 +39,7 @@ struct OnboardingView: View {
                 HStack(spacing: 8) {
                     ForEach(0..<4, id: \.self) { index in
                         Circle()
-                            .fill(currentPage == index ? Color.white : Color.white.opacity(0.3))
+                            .fill(currentPage == index ? Theme.ink : Theme.ink.opacity(0.3))
                             .frame(width: 8, height: 8)
                             .scaleEffect(currentPage == index ? 1.2 : 1.0)
                             .animation(.spring(response: 0.3), value: currentPage)
@@ -55,7 +55,7 @@ struct OnboardingView: View {
                                 currentPage -= 1
                             }
                         }
-                        .foregroundColor(.white.opacity(0.7))
+                        .foregroundColor(Theme.ink.opacity(0.7))
                     }
 
                     Spacer()
@@ -70,13 +70,13 @@ struct OnboardingView: View {
                                 Text("Next")
                                 Image(systemName: "arrow.right")
                             }
-                            .foregroundColor(.white)
+                            .foregroundColor(Theme.lime)
                             .padding(.horizontal, 24)
                             .padding(.vertical, 12)
                             .background(
                                 Capsule()
                                     .fill(LinearGradient(
-                                        colors: [.blue, .purple],
+                                        colors: [Theme.ink, Theme.ink],
                                         startPoint: .leading,
                                         endPoint: .trailing
                                     ))
@@ -102,40 +102,7 @@ private struct WelcomePage: View {
         VStack(spacing: 32) {
             Spacer()
 
-            // Animated logo
-            ZStack {
-                // Outer glow rings
-                ForEach(0..<3, id: \.self) { i in
-                    Circle()
-                        .stroke(
-                            LinearGradient(
-                                colors: [.blue.opacity(0.3), .purple.opacity(0.3)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ),
-                            lineWidth: 2
-                        )
-                        .frame(width: CGFloat(120 + i * 40), height: CGFloat(120 + i * 40))
-                        .opacity(logoOpacity * (1 - Double(i) * 0.3))
-                }
-
-                // Main logo circle
-                Circle()
-                    .fill(
-                        LinearGradient(
-                            colors: [.blue, .purple],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                    .frame(width: 100, height: 100)
-                    .shadow(color: .blue.opacity(0.5), radius: 20)
-
-                // Glasses icon
-                Image(systemName: "eyeglasses")
-                    .font(.system(size: 44))
-                    .foregroundColor(.white)
-            }
+            JarvisMark(size: 132)
             .scaleEffect(logoScale)
             .opacity(logoOpacity)
 
@@ -143,11 +110,11 @@ private struct WelcomePage: View {
             VStack(spacing: 8) {
                 Text("Jarvis")
                     .font(.system(size: 42, weight: .bold))
-                    .foregroundColor(.white)
+                    .foregroundColor(Theme.textPrimary)
 
                 Text("Your glasses. Your AI. Your rules.")
                     .font(.title3)
-                    .foregroundColor(.white.opacity(0.7))
+                    .foregroundColor(Theme.ink.opacity(0.7))
             }
             .opacity(logoOpacity)
 
@@ -173,19 +140,19 @@ private struct FeaturesPage: View {
             Text("Powerful Features")
                 .font(.title)
                 .fontWeight(.bold)
-                .foregroundColor(.white)
+                .foregroundColor(Theme.textPrimary)
 
             VStack(spacing: 24) {
                 FeatureRow(
                     icon: "mic.fill",
-                    color: .blue,
+                    color: Theme.provider,
                     title: "Voice Control",
                     description: "Say \"Jarvis\" to activate. Hands-free interaction."
                 )
 
                 FeatureRow(
                     icon: "camera.fill",
-                    color: .purple,
+                    color: Theme.peach,
                     title: "Smart Vision",
                     description: "AI sees what you see through your glasses."
                 )
@@ -235,11 +202,11 @@ private struct FeatureRow: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
                     .font(.headline)
-                    .foregroundColor(.white)
+                    .foregroundColor(Theme.textPrimary)
 
                 Text(description)
                     .font(.subheadline)
-                    .foregroundColor(.white.opacity(0.6))
+                    .foregroundColor(Theme.ink.opacity(0.6))
                     .lineLimit(2)
             }
 
@@ -251,7 +218,7 @@ private struct FeatureRow: View {
                 .fill(.ultraThinMaterial)
                 .overlay(
                     RoundedRectangle(cornerRadius: 16)
-                        .stroke(Color.white.opacity(0.1), lineWidth: 1)
+                        .stroke(Theme.ink.opacity(0.1), lineWidth: 1)
                 )
         )
     }
@@ -267,7 +234,7 @@ private struct SetupPage: View {
             Text("Quick Setup")
                 .font(.title)
                 .fontWeight(.bold)
-                .foregroundColor(.white)
+                .foregroundColor(Theme.textPrimary)
 
             VStack(spacing: 20) {
                 SetupStep(
@@ -314,7 +281,7 @@ private struct SetupStep: View {
                 Circle()
                     .fill(
                         LinearGradient(
-                            colors: [.blue, .purple],
+                            colors: [Theme.ink, Theme.ink],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         )
@@ -323,18 +290,18 @@ private struct SetupStep: View {
 
                 Text("\(number)")
                     .font(.headline)
-                    .foregroundColor(.white)
+                    .foregroundColor(Theme.textPrimary)
             }
 
             // Text
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
                     .font(.headline)
-                    .foregroundColor(.white)
+                    .foregroundColor(Theme.textPrimary)
 
                 Text(description)
                     .font(.subheadline)
-                    .foregroundColor(.white.opacity(0.6))
+                    .foregroundColor(Theme.ink.opacity(0.6))
             }
 
             Spacer()
@@ -378,17 +345,17 @@ private struct GetStartedPage: View {
 
                 Image(systemName: "checkmark")
                     .font(.system(size: 44, weight: .bold))
-                    .foregroundColor(.white)
+                    .foregroundColor(Theme.textPrimary)
             }
 
             Text("You're All Set!")
                 .font(.title)
                 .fontWeight(.bold)
-                .foregroundColor(.white)
+                .foregroundColor(Theme.textPrimary)
 
             Text("Configure your AI backend in Settings and start your first conversation.")
                 .font(.body)
-                .foregroundColor(.white.opacity(0.7))
+                .foregroundColor(Theme.ink.opacity(0.7))
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 32)
 
@@ -402,20 +369,20 @@ private struct GetStartedPage: View {
             } label: {
                 Text("Get Started")
                     .font(.headline)
-                    .foregroundColor(.white)
+                    .foregroundColor(Theme.textPrimary)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 16)
                     .background(
                         Capsule()
                             .fill(
                                 LinearGradient(
-                                    colors: [.blue, .purple],
+                                    colors: [Theme.ink, Theme.ink],
                                     startPoint: .leading,
                                     endPoint: .trailing
                                 )
                             )
                     )
-                    .shadow(color: .blue.opacity(0.3), radius: 10)
+                    .shadow(color: Theme.ink.opacity(0.12), radius: 10)
             }
             .scaleEffect(buttonScale)
             .padding(.horizontal, 32)

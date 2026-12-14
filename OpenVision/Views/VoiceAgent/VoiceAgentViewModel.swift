@@ -48,6 +48,10 @@ final class VoiceAgentViewModel: ObservableObject {
     @Published var isRecording = false
     /// Transient status shown after a recording finishes ("Saved to Photos" / a failure). Auto-clears.
     @Published var recordingStatus: String?
+    /// True while Jarvis is set to use AirPods and a headset is actually available.
+    @Published var airPodsLinked = false
+    /// True while a glasses connect or disconnect is in flight.
+    @Published var glassesBusy = false
 
     // MARK: - Internal state
 
@@ -159,6 +163,10 @@ final class VoiceAgentViewModel: ObservableObject {
 
         // Setup Grok Realtime callbacks
         setupGrokRealtimeCallbacks()
+
+        relayClient.onFinalReply = { [weak self] text in
+            self?.aiTranscript = text
+        }
 
         // Auto-start Relay SSE listener if configured for Always On
         if settingsManager.settings.relayListeningMode == .alwaysOn {
@@ -278,7 +286,11 @@ final class VoiceAgentViewModel: ObservableObject {
 
             if isSessionActive {
                 agentState = .listening
-                resumeListeningAfterSpeaking()
+                // A barge-in already opened conversation mode and is holding the words
+                // the user just said. Restarting now would throw those words away.
+                if voiceCommandService.state != .conversationMode {
+                    resumeListeningAfterSpeaking()
+                }
             } else {
                 agentState = .idle
             }
@@ -306,7 +318,9 @@ final class VoiceAgentViewModel: ObservableObject {
             voiceCommandService.isBargeInPaused = false
             if isSessionActive {
                 agentState = .listening
-                resumeListeningAfterSpeaking()
+                if voiceCommandService.state != .conversationMode {
+                    resumeListeningAfterSpeaking()
+                }
             } else {
                 agentState = .idle
             }
@@ -387,6 +401,35 @@ final class VoiceAgentViewModel: ObservableObject {
     }
 
     // MARK: - Session lifecycle
+
+    /// Type a question instead of speaking it. Starts a session if one is not already open.
+    func submitTyped(_ text: String) {
+        let command = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !command.isEmpty else { return }
+        userTranscript = command
+        if !isSessionActive {
+            startSession()
+        }
+        Task {
+            for _ in 0..<40 {
+                if agentState == .listening || isSessionActive && agentState != .connecting && agentState != .idle {
+                    break
+                }
+                if !isSessionActive { return }
+                try? await Task.sleep(nanoseconds: 150_000_000)
+            }
+            guard isSessionActive else { return }
+            await sendCommand(command)
+        }
+    }
+
+    func startLook() {
+        Task { await startLiveVideoMode() }
+    }
+
+    func stopLook() {
+        Task { await stopLiveVideoMode() }
+    }
 
     func toggleSession() {
         if isSessionActive || grokRealtime.isConnected {
@@ -526,8 +569,8 @@ final class VoiceAgentViewModel: ObservableObject {
            (try? AudioSessionManager.shared.configureForGlasses()) == true {
             return true
         }
-        print("[VoiceAgent] Using iPhone/AirPods mic (idle Hey Meta policy, glasses unavailable, or camera streaming)")
-        try? AudioSessionManager.shared.configureForPhoneOrAirPods()
+        print("[VoiceAgent] Using phone or AirPods mic (idle Hey Meta policy, glasses unavailable, or camera streaming)")
+        applyPhoneOrAirPodsRoute()
         return false
     }
 
@@ -542,8 +585,8 @@ final class VoiceAgentViewModel: ObservableObject {
             try? AudioSessionManager.shared.configureForPhoneOnly()
             return false
         case .airPods:
-            try? AudioSessionManager.shared.configureForPhoneOrAirPods()
-            if !AudioSessionManager.shared.isUsingHeadsetInput {
+            applyPhoneOrAirPodsRoute()
+            if !settingsManager.settings.preferAirPods || !AudioSessionManager.shared.isUsingHeadsetInput {
                 pinnedConversationRoute = .phone
                 try? AudioSessionManager.shared.configureForPhoneOnly()
             }
@@ -603,6 +646,7 @@ final class VoiceAgentViewModel: ObservableObject {
 
     private func handleAudioRouteChange() {
         RemoteControlService.shared.refreshNowPlaying()
+        refreshAirPodsLink()
         voiceCommandService.recoverListeningIfEngineStopped()
         guard isSessionActive, pinnedConversationRoute == .airPods else { return }
         guard !AudioSessionManager.shared.isUsingHeadsetInput else { return }
@@ -643,6 +687,70 @@ final class VoiceAgentViewModel: ObservableObject {
         applyPreferredAudioRoute()
         if wasListening {
             try? voiceCommandService.startListening()
+        }
+    }
+
+    /// Connect or disconnect AirPods for Jarvis. Returns false when AirPods are not available to connect.
+    @discardableResult
+    func toggleAirPods() -> Bool {
+        if airPodsLinked {
+            settingsManager.settings.preferAirPods = false
+            pinnedConversationRoute = nil
+            refreshAudioRoute()
+            return true
+        }
+        settingsManager.settings.preferAirPods = true
+        pinnedConversationRoute = nil
+        refreshAudioRoute()
+        return airPodsLinked
+    }
+
+    /// Connect glasses through the Meta AI registration flow, or disconnect them.
+    func toggleGlasses() {
+        guard !glassesBusy else { return }
+        glassesBusy = true
+        Task {
+            if glassesManager.isRegistered {
+                await glassesManager.unregister()
+                if let message = glassesManager.errorMessage {
+                    errorMessage = message
+                }
+                refreshAudioRoute()
+            } else {
+                do {
+                    try await glassesManager.register()
+                } catch {
+                    errorMessage = error.localizedDescription
+                }
+            }
+            glassesBusy = false
+            refreshAirPodsLink()
+        }
+    }
+
+    func refreshAirPodsLink() {
+        airPodsLinked = settingsManager.settings.preferAirPods && AudioSessionManager.shared.hasHeadsetInput
+    }
+
+    /// Reconfigure the microphone and restart listening so a device toggle takes effect immediately.
+    private func refreshAudioRoute() {
+        let wasListening = voiceCommandService.isListening
+        if wasListening { voiceCommandService.stopListening() }
+        applyPreferredAudioRoute()
+        if wasListening {
+            try? voiceCommandService.startListening()
+            if isSessionActive || isLiveVideoMode {
+                voiceCommandService.enterConversationMode()
+            }
+        }
+        refreshAirPodsLink()
+    }
+
+    private func applyPhoneOrAirPodsRoute() {
+        if settingsManager.settings.preferAirPods {
+            try? AudioSessionManager.shared.configureForPhoneOrAirPods()
+        } else {
+            try? AudioSessionManager.shared.configureForPhoneOnly()
         }
     }
 
@@ -811,6 +919,9 @@ final class VoiceAgentViewModel: ObservableObject {
             return self.ttsService.isSpeaking
                 || NeuralSpeech.isAnySpeaking
                 || self.agentState == .thinking
+        }
+        voiceCommandService.currentReply = { [weak self] in
+            self?.aiTranscript ?? ""
         }
 
         // Wake word detected
@@ -2841,11 +2952,12 @@ final class VoiceAgentViewModel: ObservableObject {
         MetricsCollector.shared.markTTSRequested()
 
         // Apply voice brevity sanitization if enabled
+        let spoken = ReplyFormat.spoken(text)
         let finalText: String
         if settingsManager.settings.voiceBrevityEnabled {
-            finalText = VoiceBrevity.sanitize(text)
+            finalText = VoiceBrevity.sanitize(spoken)
         } else {
-            finalText = text
+            finalText = spoken
         }
 
         // A neural voice (Kokoro on-device; Grok, OpenAI cloud) when selected + ready; otherwise Apple's.

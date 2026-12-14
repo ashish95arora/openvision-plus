@@ -192,6 +192,7 @@ final class GrokRealtimeService: ObservableObject {
             systemPrompt += settings.cachedLocation + " "
         }
         systemPrompt += "The current time is \(ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: [.withInternetDateTime]))."
+        systemPrompt += "\n\n" + Personalization.appendix(settings: settings)
 
         let voice = settings.grokRealtimeVoice.isEmpty ? "ara" : settings.grokRealtimeVoice
         let sessionConfig: [String: Any] = [

@@ -82,14 +82,17 @@ final class AgentBridgeService: ObservableObject {
             return false
         }
 
-        // Build payload
+        let instructions = Personalization.botInstructions(settings: settings)
+        // Build payload. The question stays first; the personal instructions follow so a bot
+        // that only reads `text` still receives the reply format.
         let payload = AgentBridgePayload(
-            text: message,
+            text: message + "\n\n" + instructions,
             bot: targetBot,
             location: settings.locationEnabled ? settings.cachedLocation : nil,
             timestamp: Date(),
             deviceId: await getDeviceId(),
-            replyChannel: "ios-openvision"
+            replyChannel: "ios-openvision",
+            instructions: instructions
         )
 
         do {
@@ -172,6 +175,7 @@ struct AgentBridgePayload: Codable {
     let timestamp: Date
     let deviceId: String
     let replyChannel: String
+    let instructions: String?
 }
 
 enum AgentBridgeError: LocalizedError {

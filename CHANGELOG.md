@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.16.0] - 2026-12-14
+
+### Added
+- Jarvis shell with Voice, Look, Notes, History, and Settings, DM Sans, and the J icon with lavender, lime, and peach bubbles.
+- Home screen buttons to connect or disconnect AirPods and glasses.
+- Saying stop, Jarvis stop, or stop talking while Jarvis is speaking ends the reply. Talking over a reply interrupts it and takes the new words as the next question.
+- Settings → Personalize: name, about you, additional instructions, and memory. Memory is on by default, and Jarvis can save facts with the remember tool.
+- Personal instructions, name, about you, and memories are sent with each message to Elon. The default instructions ask for a short structured reply, no source counts such as 1/2, and links on their own lines at the end.
+- Reply links are shown at the bottom of the chat. The spoken reply leaves the links and source counts out.
+- Tapping the recent chat on the home screen opens that chat. Talk and type controls at the bottom of a history chat continue it.
+
+### Changed
+- The app uses the light cream, peach, lavender, and lime shell.
+- The provider menu on the home screen opens over the screen instead of pushing it down.
+- History search is a magnifying glass that expands into a field.
+
+### Removed
+- The glasses status icon and the record icon on the home screen.
+
+### Notes
+- Release notes: `docs/releases/2.16.0.md`.
+- The previous release, `v2.15.0`, is the rollback point before this shell.
+
 ## [2.15.0] - 2026-12-14
 
 ### Changed

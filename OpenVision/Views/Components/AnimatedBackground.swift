@@ -9,8 +9,7 @@ struct AnimatedBackground: View {
 
     var body: some View {
         ZStack {
-            // Near-black base
-            Theme.bg
+            JarvisBackground()
 
             // Emerald ambient glow — brightest around the center, drifting slowly for life.
             GeometryReader { geometry in

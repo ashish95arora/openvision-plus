@@ -82,6 +82,9 @@ final class VoiceCommandService: ObservableObject {
     /// Returns true if TTS is currently playing (allows wake word to interrupt)
     var shouldAllowInterrupt: (() -> Bool)?
 
+    /// The reply currently being spoken. Used to ignore the microphone hearing Jarvis.
+    var currentReply: (() -> String)?
+
     // MARK: - Speech Recognition
 
     private let speechRecognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
@@ -622,7 +625,9 @@ final class VoiceCommandService: ObservableObject {
             // barge-in: halt everything and go quiet. Critically, reset recognition to clear the
             // buffer — the transcript still starts with "ok vision", so without a reset it would
             // re-match this branch on every partial result and churn listening/processing forever.
-            if allowInterrupt && isStopPhrase(transcription) {
+            let reply = currentReply?() ?? ""
+            let spoken = SpeechInterrupt.spokenOverReply(transcription, reply: reply)
+            if allowInterrupt && !spoken.isEmpty && (isStopPhrase(spoken) || SpeechInterrupt.isStop(spoken, wakeWord: wakeWord)) {
                 print("[VoiceCommand] Stop phrase during TTS — halting")
                 onStopCommand?()
                 currentTranscription = ""
@@ -630,6 +635,21 @@ final class VoiceCommandService: ObservableObject {
                 silenceTimer?.invalidate(); silenceTimer = nil
                 state = isWakeWordEnabled ? .idle : .listening
                 restartRecognition()   // clear the stale "ok vision ... stop" buffer
+                return
+            }
+
+            // Talking over the reply interrupts it. Echo of the reply itself is ignored.
+            if allowInterrupt, isBargeInPaused,
+               let command = SpeechInterrupt.interruption(heard: spoken, reply: "", wakeWord: wakeWord) {
+                print("[VoiceCommand] Speech during reply — interrupting: '\(command)'")
+                onInterruption?()
+                state = .conversationMode
+                currentTranscription = command
+                hasSpokenThisTurn = true
+                resetSilenceTimer()
+                if result.isFinal {
+                    handleCommandComplete(command)
+                }
                 return
             }
 

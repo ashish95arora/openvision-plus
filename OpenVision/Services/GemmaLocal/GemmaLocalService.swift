@@ -774,8 +774,8 @@ final class GemmaLocalService: ObservableObject {
         if visionImage != nil {
             brevity += " You are looking through the glasses camera right now. Describe ONLY what is clearly and currently visible in this exact image. If it's blurry, dark, partly out of frame, or you're not certain what something is, say so briefly instead of guessing — never mention objects you aren't confident are actually present."
         }
-        let userSys = SettingsManager.shared.settings.userPrompt
-        var systemContent = userSys.isEmpty ? brevity : "\(userSys)\n\n\(brevity)"
+        let userSys = Personalization.appendix(settings: SettingsManager.shared.settings)
+        var systemContent = "\(brevity)\n\n\(userSys)"
 
         // Document-focus mode: while the user works with a document, its excerpts ride along —
         // including on VISION turns, so "does this match my letter?" can ground against the

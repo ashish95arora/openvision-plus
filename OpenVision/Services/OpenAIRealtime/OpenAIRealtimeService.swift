@@ -247,18 +247,7 @@ final class OpenAIRealtimeService: ObservableObject, LiveVideoService {
         If the user asks you to do something beyond your capabilities, explain what you can help with instead.
         """
 
-        let userPrompt = settings.userPrompt
-        if !userPrompt.isEmpty {
-            prompt += "\n\nAdditional instructions from user:\n\(userPrompt)"
-        }
-
-        let memories = settings.memories
-        if !memories.isEmpty {
-            prompt += "\n\nThings to remember about the user:"
-            for (key, value) in memories {
-                prompt += "\n- \(key): \(value)"
-            }
-        }
+        prompt += "\n\n" + Personalization.appendix(settings: settings)
         return prompt
     }
 

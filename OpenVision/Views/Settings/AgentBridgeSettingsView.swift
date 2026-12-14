@@ -117,7 +117,8 @@ struct AgentBridgeSettingsView: View {
                             location: SettingsManager.shared.settings.cachedLocation.isEmpty ? nil : SettingsManager.shared.settings.cachedLocation,
                             timestamp: Date(),
                             deviceId: UIDevice.current.identifierForVendor?.uuidString ?? "unknown-device",
-                            replyChannel: "ios-openvision"
+                            replyChannel: "ios-openvision",
+                            instructions: Personalization.botInstructions(settings: SettingsManager.shared.settings)
                         )
                         do {
                             let statusCode = try await sendTestWebhook(testPayload)

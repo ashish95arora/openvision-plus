@@ -1,74 +1,57 @@
 // OpenVision - Theme.swift
-// App-wide visual theme: emerald-on-black assistant aesthetic.
-//
-// Palette + gradients live here so surfaces stay consistent and re-coloring the brand is a
-// one-file change. Modeled on the reference design: near-black backgrounds with a vivid emerald
-// glow as the single signature accent.
+// Cream, peach, lavender, and lime. The prototype palette for the Jarvis shell.
 
 import SwiftUI
 
 enum Theme {
-    // MARK: - Core accent (emerald)
+    static let ink = Color(red: 0.086, green: 0.075, blue: 0.067)
+    static let inkSoft = Color(red: 0.361, green: 0.337, blue: 0.306)
+    static let lime = Color(red: 0.890, green: 1.0, blue: 0.573)
+    static let limeDeep = Color(red: 0.784, green: 0.918, blue: 0.384)
+    static let lavender = Color(red: 0.769, green: 0.714, blue: 0.957)
+    static let peach = Color(red: 0.953, green: 0.702, blue: 0.604)
+    static let cream = Color(red: 0.965, green: 0.945, blue: 0.902)
+    static let paper = Color(red: 1.0, green: 0.980, blue: 0.953)
+    static let provider = Color(red: 0.427, green: 0.357, blue: 0.839)
 
-    /// Signature emerald — buttons, active states, the orb.
-    static let accent = Color(red: 0.16, green: 0.85, blue: 0.47)        // ~#29D978
-    /// Brighter tint for highlights / glow cores.
-    static let accentBright = Color(red: 0.45, green: 0.96, blue: 0.58)  // ~#73F594
-    /// Deeper emerald for gradient shadows.
-    static let accentDeep = Color(red: 0.04, green: 0.55, blue: 0.30)    // ~#0A8C4D
-    /// Luminous green used for glows.
-    static let glow = Color(red: 0.22, green: 0.95, blue: 0.52)
+    /// Selected controls, checkmarks, and the talking mark.
+    static let accent = Color(red: 0.427, green: 0.357, blue: 0.839)
+    static let accentBright = lime
+    static let accentDeep = ink
+    static let glow = lime
 
-    // MARK: - Backgrounds
+    static let bg = cream
+    static let bgElevated = paper
+    static let bgElevatedStroke = ink.opacity(0.08)
 
-    static let bg = Color(red: 0.02, green: 0.03, blue: 0.025)           // near-black, faint green
-    static let bgElevated = Color(red: 0.07, green: 0.09, blue: 0.075)   // cards / pills
-    static let bgElevatedStroke = Color.white.opacity(0.08)
+    static let textPrimary = ink
+    static let textSecondary = inkSoft
+    static let heading = ink
 
-    // MARK: - Text
-
-    static let textPrimary = Color.white
-    static let textSecondary = Color.white.opacity(0.55)
-    /// Light-green heading tint (the "What can I do…" look).
-    static let heading = Color(red: 0.62, green: 0.98, blue: 0.66)
-
-    // MARK: - Gradients
-
-    /// Primary CTA / active pill fill (top-lit emerald).
     static var buttonGradient: LinearGradient {
-        LinearGradient(
-            colors: [Color(red: 0.34, green: 0.96, blue: 0.58), Color(red: 0.10, green: 0.78, blue: 0.42)],
-            startPoint: .top, endPoint: .bottom
-        )
+        LinearGradient(colors: [lime, limeDeep], startPoint: .top, endPoint: .bottom)
     }
 
-    /// Stroke gradient for the swirling orb rings.
     static var ringGradient: AngularGradient {
-        AngularGradient(
-            colors: [accentBright, accent, accentDeep, accent, accentBright],
-            center: .center
-        )
+        AngularGradient(colors: [peach, lavender, lime, peach], center: .center)
     }
 
-    /// Per-loop stroke: one side bright, the other fading — gives each ellipse depth so the
-    /// overlapping rosette reads as a woven 3D torus of light rather than flat rings.
     static var loopGradient: LinearGradient {
-        LinearGradient(
-            colors: [accentBright, glow, accent.opacity(0.35)],
-            startPoint: .leading, endPoint: .trailing
-        )
+        LinearGradient(colors: [peach, lavender], startPoint: .leading, endPoint: .trailing)
     }
 
-    /// Ambient radial glow used behind the orb / at screen top.
     static func glowGradient(_ opacity: Double = 0.9) -> RadialGradient {
         RadialGradient(
-            colors: [glow.opacity(opacity), accent.opacity(opacity * 0.35), .clear],
+            colors: [peach.opacity(opacity), lavender.opacity(opacity * 0.45), .clear],
             center: .center, startRadius: 0, endRadius: 220
         )
     }
 
-    // MARK: - Surfaces
+    static let glass = paper.opacity(0.78)
+}
 
-    /// Frosted card fill.
-    static let glass = Color.white.opacity(0.05)
+extension Font {
+    static func jarvis(_ size: CGFloat, weight: Font.Weight = .medium) -> Font {
+        .custom("DM Sans", size: size).weight(weight)
+    }
 }

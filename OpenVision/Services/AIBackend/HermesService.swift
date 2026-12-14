@@ -76,7 +76,7 @@ final class HermesService: ObservableObject {
         let sessionKey = Self.sessionKey
         let reply = try await CloudChat.chatCompletionsReply(
             text: text, imageData: imageData, model: Self.modelAlias, label: "Hermes",
-            system: Self.systemPrompt(custom: settings.userPrompt),
+            system: Self.systemPrompt(custom: Personalization.appendix(settings: settings)),
             offerTools: false, maxTokens: nil
         ) { body in
             var request = URLRequest(url: base.appendingPathComponent("chat/completions"))

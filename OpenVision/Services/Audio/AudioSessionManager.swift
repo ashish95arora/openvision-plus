@@ -261,6 +261,11 @@ final class AudioSessionManager {
         currentMode = .voiceChat
     }
 
+    /// True when AirPods, or another non-glasses headset, are available to this session.
+    var hasHeadsetInput: Bool {
+        preferredHeadsetInput() != nil || isUsingHeadsetInput
+    }
+
     /// AirPods and other headsets, excluding Meta glasses HFP ports.
     private func preferredHeadsetInput() -> AVAudioSessionPortDescription? {
         (audioSession.availableInputs ?? []).first { input in

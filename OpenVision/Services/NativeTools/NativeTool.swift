@@ -57,6 +57,7 @@ final class NativeToolRegistry {
             CalendarTool(),
             ContextualNoteTool(),
             ClipboardTool(),
+            MemoryTool(),
             DocumentSearchTool(),
             MeetingsTool(),
         ]

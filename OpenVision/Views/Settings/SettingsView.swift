@@ -12,8 +12,7 @@ struct SettingsView: View {
     // MARK: - Body
 
     var body: some View {
-        NavigationStack {
-            Form {
+        Form {
                 // AI Backend Section
                 Section {
                     NavigationLink {
@@ -221,8 +220,8 @@ struct SettingsView: View {
                     Text("Jarvis is open source under the MIT license.")
                 }
             }
-            .navigationTitle("Settings")
-        }
+            .navigationTitle("More")
+            .navigationBarTitleDisplayMode(.inline)
     }
 
     // MARK: - Helpers
@@ -250,7 +249,9 @@ struct SettingsView: View {
 }
 
 #Preview {
-    SettingsView()
-        .environmentObject(SettingsManager.shared)
-        .environmentObject(GlassesManager.shared)
+    NavigationStack {
+        SettingsView()
+            .environmentObject(SettingsManager.shared)
+            .environmentObject(GlassesManager.shared)
+    }
 }

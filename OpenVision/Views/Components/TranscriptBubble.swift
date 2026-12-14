@@ -46,19 +46,17 @@ struct TranscriptBubble: View {
             if isUser { Spacer(minLength: 48) }
 
             VStack(alignment: isUser ? .trailing : .leading, spacing: 5) {
-                Text(isUser ? "You" : "Vision")
-                    .font(.caption2)
-                    .fontWeight(.semibold)
-                    .foregroundColor(isUser ? Theme.accent.opacity(0.9) : Theme.heading.opacity(0.85))
-                    .textCase(.uppercase)
-                    .tracking(1.2)
-
-                Text(text)
-                    .font(.callout)
-                    .foregroundColor(isUser ? Color.black.opacity(0.9) : Theme.textPrimary)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
-                    .background(bubbleBackground)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(isUser ? text : ReplyFormat.parse(text).body)
+                        .font(.jarvis(16))
+                        .foregroundColor(Theme.ink)
+                    if !isUser {
+                        linkList(ReplyFormat.parse(text).links)
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(bubbleBackground)
             }
 
             if !isUser { Spacer(minLength: 48) }
@@ -66,16 +64,33 @@ struct TranscriptBubble: View {
     }
 
     @ViewBuilder
+    private func linkList(_ links: [String]) -> some View {
+        if !links.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Links")
+                    .font(.jarvis(12, weight: .semibold))
+                    .foregroundColor(Theme.inkSoft)
+                ForEach(links, id: \.self) { link in
+                    if let url = URL(string: link) {
+                        Link(link, destination: url)
+                            .font(.jarvis(13))
+                            .foregroundColor(Theme.provider)
+                            .lineLimit(2)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
     private var bubbleBackground: some View {
         if isUser {
             // Solid emerald — the signature accent, black text on green like the reference CTAs.
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(Theme.buttonGradient)
-                .shadow(color: Theme.accent.opacity(0.35), radius: 12, y: 2)
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(Theme.lime)
         } else {
-            // Frosted near-black glass with a faint emerald edge.
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(Theme.bgElevated.opacity(0.85))
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(Theme.paper.opacity(0.92))
                 .overlay(
                     RoundedRectangle(cornerRadius: 18, style: .continuous)
                         .stroke(

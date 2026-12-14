@@ -23,6 +23,13 @@
     <string>$(CURRENT_PROJECT_VERSION)</string>
     <key>LSRequiresIPhoneOS</key>
     <true/>
+    <key>UIAppFonts</key>
+    <array>
+        <string>dmsans-400.ttf</string>
+        <string>dmsans-500.ttf</string>
+        <string>dmsans-600.ttf</string>
+        <string>dmsans-700.ttf</string>
+    </array>
 
     <!-- Supported Orientations -->
     <key>UISupportedInterfaceOrientations</key>

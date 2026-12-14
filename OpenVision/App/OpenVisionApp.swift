@@ -54,7 +54,7 @@ struct OpenVisionApp: App {
                     OnboardingView(hasCompletedOnboarding: $hasCompletedOnboarding)
                 }
             }
-            .preferredColorScheme(.dark)
+            .preferredColorScheme(.light)
             .task {
                 // Telemetry settings persist, but the sink lives in memory — without this a
                 // relaunch (or a jetsam kill during a model switch) silently stopped pushing.

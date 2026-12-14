@@ -13,6 +13,9 @@ final class RelayClient: ObservableObject {
     @Published private(set) var lastMessage: RelayMessage?
     @Published private(set) var lastError: String?
 
+    /// Final bot reply, for the chat. Links are kept so the screen can show them.
+    var onFinalReply: ((String) -> Void)?
+
     // Speech queue for incoming messages
     private var speechQueue: [RelayMessage] = []
     private var isProcessingQueue = false
@@ -277,6 +280,7 @@ final class RelayClient: ObservableObject {
             self.lastMessage = message
             // Only queue final messages for speech
             if message.kind == "final" {
+                self.onFinalReply?(message.text)
                 self.speechQueue.append(message)
                 self.processSpeechQueue()
             }
@@ -293,13 +297,14 @@ final class RelayClient: ObservableObject {
             // Speak through TTS
             let settings = SettingsManager.shared.settings
 
+            let spoken = message.displayText.replacingOccurrences(of: message.text, with: ReplyFormat.spoken(message.text))
             if let neuralEngine = NeuralSpeech.active(settings) {
-                await neuralEngine.speak(message.displayText)
+                await neuralEngine.speak(spoken)
                 while NeuralSpeech.isAnySpeaking {
                     try? await Task.sleep(nanoseconds: 100_000_000)
                 }
             } else {
-                TTSService.shared.speak(message.displayText)
+                TTSService.shared.speak(spoken)
                 // Wait for speech to finish
                 while TTSService.shared.isSpeaking {
                     try? await Task.sleep(nanoseconds: 100_000_000)
