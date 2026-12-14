@@ -12,6 +12,8 @@ final class GrokRealtimeService: ObservableObject {
 
     /// Called with the assistant's reply text (for transcript display).
     var onAgentMessage: ((String) -> Void)?
+    /// Called with each piece of the assistant reply as it arrives.
+    var onAgentTranscriptDelta: ((String) -> Void)?
     /// Called with the user's transcribed speech in multi-turn Realtime mode.
     var onUserTranscript: ((String) -> Void)?
     /// Called when processing starts/stops.
@@ -20,6 +22,8 @@ final class GrokRealtimeService: ObservableObject {
     var onAudioReceived: ((Data) -> Void)?
     /// Called when the user starts speaking (barge-in) so local playback stops immediately.
     var onBargeIn: (() -> Void)?
+    /// Called when a new assistant response begins.
+    var onResponseStarted: (() -> Void)?
     /// Called when the session is disconnected.
     var onDisconnected: (() -> Void)?
 
@@ -283,6 +287,7 @@ final class GrokRealtimeService: ObservableObject {
             }
         case "response.created":
             isIgnoringCurrentResponse = false
+            onResponseStarted?()
         case "input_audio_buffer.speech_started":
             NSLog("[GrokRealtime] Speech started (barge-in)")
             stopIdleTimer()
@@ -306,8 +311,8 @@ final class GrokRealtimeService: ObservableObject {
                 onAudioReceived?(audioData)
             }
         case "response.output_audio_transcript.delta", "response.audio_transcript.delta":
-            if json["delta"] is String {
-                // Streaming transcript - could update UI
+            if let delta = json["delta"] as? String, !delta.isEmpty {
+                onAgentTranscriptDelta?(delta)
             }
         case "response.output_audio_transcript.done", "response.audio_transcript.done":
             if let transcript = json["transcript"] as? String, !transcript.isEmpty {

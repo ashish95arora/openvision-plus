@@ -17,6 +17,12 @@ final class AudioSessionManager {
     /// Current audio mode
     private(set) var currentMode: AudioMode = .inactive
 
+    /// True while Jarvis is the Now Playing app and should receive AirPods stem presses.
+    private var stemClaimed = false
+    private var configuredCategory: AVAudioSession.Category?
+    private var configuredMode: AVAudioSession.Mode = .default
+    private var configuredOptions: AVAudioSession.CategoryOptions = []
+
     // MARK: - Audio Modes
 
     enum AudioMode {
@@ -65,13 +71,69 @@ final class AudioSessionManager {
     func deactivate() throws {
         try audioSession.setActive(false, options: .notifyOthersOnDeactivation)
         currentMode = .inactive
+        configuredCategory = nil
+    }
+
+    /// Claim or release the non-mixable session AirPods stem presses require.
+    /// A mixable session is not Now Playing eligible, so the press never reaches the app.
+    func setStemClaimed(_ claimed: Bool) {
+        stemClaimed = claimed
+        reapplyMixPolicy()
+    }
+
+    private func otherAudioPlaying() -> Bool {
+        audioSession.isOtherAudioPlaying || audioSession.secondaryAudioShouldBeSilencedHint
+    }
+
+    private func resolvedOptions(_ options: AVAudioSession.CategoryOptions) -> AVAudioSession.CategoryOptions {
+        guard options.contains(.mixWithOthers) else { return options }
+        let mix = AirPodsControlPolicy.shouldMixWithOtherAudio(
+            claimingStem: stemClaimed,
+            otherAppPlaying: otherAudioPlaying(),
+            cameraStreaming: GlassesManager.shared.isStreaming
+        )
+        var resolved = options
+        if !mix {
+            resolved.remove(.mixWithOthers)
+        }
+        return resolved
+    }
+
+    private func applyCategory(
+        _ category: AVAudioSession.Category,
+        mode: AVAudioSession.Mode,
+        options: AVAudioSession.CategoryOptions,
+        activateOptions: AVAudioSession.SetActiveOptions? = nil
+    ) throws {
+        configuredCategory = category
+        configuredMode = mode
+        configuredOptions = options
+        try audioSession.setCategory(category, mode: mode, options: resolvedOptions(options))
+        if let activateOptions {
+            try audioSession.setActive(true, options: activateOptions)
+        } else {
+            try audioSession.setActive(true)
+        }
+    }
+
+    private func reapplyMixPolicy() {
+        guard let category = configuredCategory, currentMode != .inactive else { return }
+        let desired = resolvedOptions(configuredOptions)
+        guard audioSession.categoryOptions != desired else { return }
+        do {
+            try audioSession.setCategory(category, mode: configuredMode, options: desired)
+            try audioSession.setActive(true)
+            print("[AudioSession] Stem claim=\(stemClaimed) mix=\(desired.contains(.mixWithOthers))")
+        } catch {
+            print("[AudioSession] Could not update stem mix policy: \(error)")
+        }
     }
 
     // MARK: - Mode Configurations
 
     /// Configure for voice chat (iPhone mic, aggressive AEC)
     private func configureVoiceChat() throws {
-        try audioSession.setCategory(
+        try applyCategory(
             .playAndRecord,
             mode: .voiceChat,
             options: [
@@ -82,12 +144,11 @@ final class AudioSessionManager {
                 .duckOthers
             ]
         )
-        try audioSession.setActive(true)
     }
 
     /// Configure for video chat (glasses mic, mild AEC)
     private func configureVideoChat() throws {
-        try audioSession.setCategory(
+        try applyCategory(
             .playAndRecord,
             mode: .videoChat,
             options: [
@@ -97,7 +158,6 @@ final class AudioSessionManager {
                 .mixWithOthers
             ]
         )
-        try audioSession.setActive(true)
     }
 
     /// Configure for measurement (wake word detection)
@@ -128,12 +188,12 @@ final class AudioSessionManager {
         // with the glasses camera's Bluetooth stream instead of taking exclusive HFP control. With
         // `.voiceChat` + `.duckOthers` the camera stream killed the HFP mic (and iOS wouldn't revive
         // it); `.mixWithOthers` keeps the glasses mic alive through photo capture.
-        try audioSession.setCategory(
+        try applyCategory(
             .playAndRecord,
             mode: .default,
-            options: [.mixWithOthers, .allowBluetoothHFP, .allowBluetoothA2DP, .defaultToSpeaker]
+            options: [.mixWithOthers, .allowBluetoothHFP, .allowBluetoothA2DP, .defaultToSpeaker],
+            activateOptions: .notifyOthersOnDeactivation
         )
-        try audioSession.setActive(true, options: .notifyOthersOnDeactivation)
 
         // Now that HFP is allowed + the session is active, the glasses mic should be listed.
         guard let hfpInput = findBluetoothHFPInput() else {
@@ -159,15 +219,31 @@ final class AudioSessionManager {
         try configureForPhoneOrAirPods()
     }
 
+    /// Conversation route that keeps the built-in iPhone mic and loud speaker.
+    func configureForPhoneOnly() throws {
+        try applyCategory(
+            .playAndRecord,
+            mode: .default,
+            options: [.defaultToSpeaker, .allowBluetoothA2DP, .mixWithOthers]
+        )
+        if let builtIn = audioSession.availableInputs?.first(where: { $0.portType == .builtInMic }) {
+            try audioSession.setPreferredInput(builtIn)
+        }
+        if audioSession.currentRoute.outputs.contains(where: { $0.portType == .builtInReceiver }) {
+            try? audioSession.overrideOutputAudioPort(.speaker)
+        }
+        currentMode = .voiceChat
+        print("[AudioSession] Configured for phone only — route: \(currentRouteDescription)")
+    }
+
     /// Idle listening route: iPhone mic, or AirPods when they are connected. Never selects the
     /// glasses Bluetooth mic, even if the glasses are the current Bluetooth audio device.
     func configureForPhoneOrAirPods() throws {
-        try audioSession.setCategory(
+        try applyCategory(
             .playAndRecord,
             mode: .default,
             options: [.defaultToSpeaker, .allowBluetoothA2DP, .allowBluetoothHFP, .mixWithOthers]
         )
-        try audioSession.setActive(true)
 
         if let headset = preferredHeadsetInput() {
             try audioSession.setPreferredInput(headset)
@@ -205,6 +281,20 @@ final class AudioSessionManager {
             }
         }
         return nil
+    }
+
+    /// Route that is currently carrying the microphone.
+    var currentConversationRoute: ConversationRoute {
+        if isUsingGlassesInput { return .glasses }
+        if isUsingHeadsetInput { return .airPods }
+        return .phone
+    }
+
+    /// True when the current input is AirPods or another non-glasses headset.
+    var isUsingHeadsetInput: Bool {
+        audioSession.currentRoute.inputs.contains { input in
+            input.portType == .bluetoothHFP && !Self.isGlassesPortName(input.portName)
+        }
     }
 
     /// True when the current input is a Meta glasses HFP port.

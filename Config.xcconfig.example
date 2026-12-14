@@ -5,7 +5,7 @@
 DEVELOPMENT_TEAM = YOUR_TEAM_ID
 
 // Bundle identifier for the app
-PRODUCT_BUNDLE_IDENTIFIER = com.yourcompany.openvision
+PRODUCT_BUNDLE_IDENTIFIER = com.yourcompany.jarvis
 
 // Meta App ID from https://developer.meta.com
 // Required for glasses registration

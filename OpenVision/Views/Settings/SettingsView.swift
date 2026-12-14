@@ -218,7 +218,7 @@ struct SettingsView: View {
                 } header: {
                     Text("About")
                 } footer: {
-                    Text("OpenVision is open source under the MIT license.")
+                    Text("Jarvis is open source under the MIT license.")
                 }
             }
             .navigationTitle("Settings")

@@ -66,7 +66,7 @@ struct VoiceSettingsView: View {
                         Text("Wake Phrase")
                             .font(.caption)
                             .foregroundColor(.secondary)
-                        TextField("Ok Vision", text: $settingsManager.settings.wakeWord)
+                        TextField("Jarvis", text: $settingsManager.settings.wakeWord)
                             .autocorrectionDisabled()
                     }
                 }
@@ -116,7 +116,7 @@ struct VoiceSettingsView: View {
             } header: {
                 Text("Meeting Notes")
             } footer: {
-                Text("Say \"Ok Vision, start taking notes\" or tap the notes button on the main screen. The phone mic hears the whole room, so put the phone on the table. The glasses mic mostly hears you, and isn't used while the glasses camera is streaming. Audio and transcription stay on the phone; Hindi and the other Indian languages download a speech model the first time (iOS 26 or later). Pick Hinglish for meetings that switch between languages. The summary is written by your AI backend: Apple Intelligence and Local (MLX) keep it on the phone. Grok, Gemini and OpenAI receive the transcript text — with an OpenAI API key that's the server set as its base URL, with ChatGPT sign-in it's OpenAI (chatgpt.com) — even if that request fails and Apple Intelligence writes the notes instead. Hermes and OpenClaw never receive it: Apple Intelligence writes their summaries, and without Apple Intelligence there's no summary (the transcript is still saved). The spoken recap uses your Speech Engine, so a cloud voice (Grok, OpenAI) receives the recap text. Apple Intelligence can't write Hindi, so it writes those notes in English.")
+                Text("Say \"Jarvis, start taking notes\" or tap the notes button on the main screen. The phone mic hears the whole room, so put the phone on the table. The glasses mic mostly hears you, and isn't used while the glasses camera is streaming. Audio and transcription stay on the phone; Hindi and the other Indian languages download a speech model the first time (iOS 26 or later). Pick Hinglish for meetings that switch between languages. The summary is written by your AI backend: Apple Intelligence and Local (MLX) keep it on the phone. Grok, Gemini and OpenAI receive the transcript text — with an OpenAI API key that's the server set as its base URL, with ChatGPT sign-in it's OpenAI (chatgpt.com) — even if that request fails and Apple Intelligence writes the notes instead. Hermes and OpenClaw never receive it: Apple Intelligence writes their summaries, and without Apple Intelligence there's no summary (the transcript is still saved). The spoken recap uses your Speech Engine, so a cloud voice (Grok, OpenAI) receives the recap text. Apple Intelligence can't write Hindi, so it writes those notes in English.")
             }
 
             // Conversation Section
@@ -251,7 +251,7 @@ struct VoiceSettingsView: View {
             } header: {
                 Text("Examples")
             } footer: {
-                Text("The wake word detection is flexible and will recognize variations like \"OK Vision\" or \"Okay Vision\".")
+                Text("The wake word detection is flexible and will recognize variations like \"Jarvis\".")
             }
         }
         .navigationTitle("Voice Control")

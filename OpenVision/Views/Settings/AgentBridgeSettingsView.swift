@@ -112,7 +112,7 @@ struct AgentBridgeSettingsView: View {
                     testStatusMessage = nil
                     Task {
                         let testPayload = AgentBridgePayload(
-                            text: "Test message from OpenVision",
+                            text: "Test message from Jarvis",
                             bot: "Elon",
                             location: SettingsManager.shared.settings.cachedLocation.isEmpty ? nil : SettingsManager.shared.settings.cachedLocation,
                             timestamp: Date(),

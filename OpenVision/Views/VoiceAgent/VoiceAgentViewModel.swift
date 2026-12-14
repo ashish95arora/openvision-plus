@@ -7,6 +7,7 @@
 // callbacks capture self weakly — the services outlive any owner, so strong captures would pin
 // the ViewModel forever.
 
+import AVFoundation
 import SwiftUI
 import Speech
 
@@ -54,6 +55,9 @@ final class VoiceAgentViewModel: ObservableObject {
     private var lastProcessedCommand = ""
     private var lastProcessedAt = Date.distantPast
     private var hasRequestedSpeechAuth = false
+    /// Route captured when a conversation starts, so it stays on the device that heard the wake word or received the AirPods press.
+    private var pinnedConversationRoute: ConversationRoute?
+    private var routeChangeObserver: NSObjectProtocol?
 
     /// The live-video backend currently driving audio/video (Gemini or OpenAI Realtime).
     /// Set when live video mode starts; used by stop/callbacks so both backends route correctly.
@@ -73,6 +77,10 @@ final class VoiceAgentViewModel: ObservableObject {
     /// beginStreaming so a Speech Engine change mid-reply can't send endStreaming to a different
     /// engine and leave the first one stuck speaking.
     private var streamingNeuralTTS: NeuralSpeechEngine?
+    /// Answer text for a live-video or realtime reply, spoken in the Settings voice.
+    private var streamingReply = StreamingReplyBuffer()
+    /// True after the user talks over a streaming reply, until that turn ends.
+    private var ignoreStreamingReply = false
 
     /// History: true after a user command was recorded, until its reply is recorded. Keeps
     /// system utterances ("Live video mode active", error prompts) out of the History tab.
@@ -146,6 +154,9 @@ final class VoiceAgentViewModel: ObservableObject {
             self?.errorMessage = message
         }
 
+        setupRemoteControl()
+        observeAudioRouteChanges()
+
         // Setup Grok Realtime callbacks
         setupGrokRealtimeCallbacks()
 
@@ -190,6 +201,7 @@ final class VoiceAgentViewModel: ObservableObject {
             }
             isVoiceReady = true
             if errorMessage == "Wake word is paused." { errorMessage = nil }
+            RemoteControlService.shared.refreshNowPlaying()
             print("[VoiceAgent] Re-armed wake word listening")
         } catch {
             errorMessage = "Wake word is paused."
@@ -198,25 +210,36 @@ final class VoiceAgentViewModel: ObservableObject {
     }
 
     private func setupGrokRealtimeCallbacks() {
+        grokRealtime.onAgentTranscriptDelta = { [weak self] delta in
+            self?.speakStreamingFragment(delta)
+        }
         grokRealtime.onAgentMessage = { [weak self] message in
             guard let self else { return }
-            self.aiTranscript = message
+            self.speakStreamingFragment(message)
+            self.finishStreamingReply()
         }
         grokRealtime.onUserTranscript = { [weak self] transcript in
             guard let self else { return }
             self.userTranscript = transcript
         }
         grokRealtime.onAudioReceived = { [weak self] data in
+            guard StreamingVoicePolicy.shouldPlayModelAudio else { return }
             self?.audioPlayback.playAudio(data: data)
         }
         grokRealtime.onBargeIn = { [weak self] in
-            self?.audioPlayback.stop()
+            self?.stopStreamingReplySpeech()
+        }
+        grokRealtime.onResponseStarted = { [weak self] in
+            self?.ignoreStreamingReply = false
+            self?.streamingReply.interrupt()
         }
         grokRealtime.onProcessingChanged = { [weak self] isProcessing in
             guard let self else { return }
             if isProcessing {
+                self.ignoreStreamingReply = false
                 self.agentState = .thinking
             } else if self.isSessionActive {
+                self.finishStreamingReply()
                 self.agentState = .listening
             }
         }
@@ -320,6 +343,7 @@ final class VoiceAgentViewModel: ObservableObject {
                 cancelPendingAnswer()
                 isSessionActive = false
                 agentState = .idle
+                pinnedConversationRoute = nil
                 applyPreferredAudioRoute(phase: .idle)
                 // Disconnect AI backend
                 Task {
@@ -373,6 +397,9 @@ final class VoiceAgentViewModel: ObservableObject {
         guard !meetingNotes.isActive else {
             errorMessage = "Meeting notes are running. Stop them first."
             return
+        }
+        if pinnedConversationRoute == nil {
+            pinnedConversationRoute = AudioSessionManager.shared.currentConversationRoute
         }
         // Check configuration
         guard settingsManager.settings.isCurrentBackendConfigured else {
@@ -475,6 +502,9 @@ final class VoiceAgentViewModel: ObservableObject {
     @discardableResult
     private func applyPreferredAudioRoute(phase: ListeningPhase? = nil) -> Bool {
         let listeningPhase = phase ?? ((isSessionActive || isLiveVideoMode) ? .conversation : .idle)
+        if listeningPhase == .conversation, let pinnedConversationRoute {
+            return applyPinnedConversationRoute(pinnedConversationRoute)
+        }
         let route = AudioRoutePolicy.route(
             leaveGlassesFreeForMeta: settingsManager.settings.leaveGlassesFreeForMeta,
             phase: listeningPhase,
@@ -496,6 +526,85 @@ final class VoiceAgentViewModel: ObservableObject {
         return false
     }
 
+    @discardableResult
+    private func applyPinnedConversationRoute(_ route: ConversationRoute) -> Bool {
+        switch route {
+        case .glasses:
+            if (try? AudioSessionManager.shared.configureForGlasses()) == true {
+                return true
+            }
+            pinnedConversationRoute = .phone
+            try? AudioSessionManager.shared.configureForPhoneOnly()
+            return false
+        case .airPods:
+            try? AudioSessionManager.shared.configureForPhoneOrAirPods()
+            if !AudioSessionManager.shared.isUsingHeadsetInput {
+                pinnedConversationRoute = .phone
+                try? AudioSessionManager.shared.configureForPhoneOnly()
+            }
+            return false
+        case .phone:
+            try? AudioSessionManager.shared.configureForPhoneOnly()
+            return false
+        }
+    }
+
+    private func setupRemoteControl() {
+        RemoteControlService.shared.onStemPress = { [weak self] in
+            self?.handleStemPress()
+        }
+        RemoteControlService.shared.start()
+    }
+
+    private func handleStemPress() {
+        let action = AirPodsControlPolicy.pressAction(
+            otherAppPlaying: AVAudioSession.sharedInstance().isOtherAudioPlaying,
+            meetingNotesActive: meetingNotes.isActive,
+            sessionActive: isSessionActive || grokRealtime.isConnected
+        )
+        RemoteControlService.log("handle action=\(action) session=\(isSessionActive) state=\(agentState) otherAudio=\(AVAudioSession.sharedInstance().isOtherAudioPlaying)")
+        switch action {
+        case .ignore:
+            print("[VoiceAgent] AirPods press ignored")
+        case .start:
+            pinnedConversationRoute = AirPodsControlPolicy.conversationRoute(
+                startedByPress: true,
+                heardOn: AudioSessionManager.shared.currentConversationRoute
+            )
+            print("[VoiceAgent] AirPods press starting session on \(String(describing: pinnedConversationRoute))")
+            startSession()
+        case .stopOrInterrupt:
+            print("[VoiceAgent] AirPods press stopping session")
+            if ttsService.isSpeaking || NeuralSpeech.isAnySpeaking || agentState == .thinking {
+                performFullStop()
+            } else {
+                stopSession()
+            }
+        }
+    }
+
+    private func observeAudioRouteChanges() {
+        guard routeChangeObserver == nil else { return }
+        routeChangeObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.routeChangeNotification,
+            object: AVAudioSession.sharedInstance(),
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.handleAudioRouteChange()
+            }
+        }
+    }
+
+    private func handleAudioRouteChange() {
+        RemoteControlService.shared.refreshNowPlaying()
+        guard isSessionActive, pinnedConversationRoute == .airPods else { return }
+        guard !AudioSessionManager.shared.isUsingHeadsetInput else { return }
+        print("[VoiceAgent] AirPods disconnected — continuing on the phone")
+        pinnedConversationRoute = .phone
+        applyPreferredAudioRoute(phase: .conversation)
+    }
+
     private func configureAudioForGlasses() {
         // If we're already on the glasses' Bluetooth (HFP) route and still listening, do NOT tear
         // the audio session down and re-activate it. That re-activation renegotiates the HFP SCO
@@ -503,13 +612,18 @@ final class VoiceAgentViewModel: ObservableObject {
         // wake after the first (the route stays on HFP between sessions, so the re-config is pure
         // churn). Skipping it keeps SCO stable, so the wake chime plays cleanly each time.
         let phase: ListeningPhase = (isSessionActive || isLiveVideoMode) ? .conversation : .idle
-        let desired = AudioRoutePolicy.route(
-            leaveGlassesFreeForMeta: settingsManager.settings.leaveGlassesFreeForMeta,
-            phase: phase,
-            glassesConnected: glassesManager.isRegistered,
-            preferGlassesMic: settingsManager.settings.preferGlassesMic,
-            cameraStreaming: glassesManager.isStreaming
-        )
+        let desired: AudioRouteChoice
+        if phase == .conversation, let pinnedConversationRoute {
+            desired = pinnedConversationRoute == .glasses ? .glasses : .phoneOrAirPods
+        } else {
+            desired = AudioRoutePolicy.route(
+                leaveGlassesFreeForMeta: settingsManager.settings.leaveGlassesFreeForMeta,
+                phase: phase,
+                glassesConnected: glassesManager.isRegistered,
+                preferGlassesMic: settingsManager.settings.preferGlassesMic,
+                cameraStreaming: glassesManager.isStreaming
+            )
+        }
         if desired == .glasses,
            AudioSessionManager.shared.isBluetoothHFPActive, voiceCommandService.isListening {
             return
@@ -573,6 +687,7 @@ final class VoiceAgentViewModel: ObservableObject {
         // Set session inactive FIRST to prevent callbacks from processing
         isSessionActive = false
         agentState = .idle
+        pinnedConversationRoute = nil
 
         // Handle voice command service based on wake word setting
         if settingsManager.settings.wakeWordEnabled {
@@ -723,6 +838,10 @@ final class VoiceAgentViewModel: ObservableObject {
             Task { @MainActor in
                 if !self.isSessionActive && self.settingsManager.settings.isCurrentBackendConfigured {
                     print("[VoiceAgent] Starting session from wake word...")
+                    self.pinnedConversationRoute = AirPodsControlPolicy.conversationRoute(
+                        startedByPress: false,
+                        heardOn: AudioSessionManager.shared.currentConversationRoute
+                    )
                     self.startSession()
                 }
             }
@@ -1012,6 +1131,7 @@ final class VoiceAgentViewModel: ObservableObject {
         do {
             try voiceCommandService.startListening()
             isVoiceReady = true
+            RemoteControlService.shared.refreshNowPlaying()
             print("[VoiceAgent] Started wake word listening - READY")
         } catch {
             print("[VoiceAgent] Failed to start listening: \(error)")
@@ -1281,7 +1401,7 @@ final class VoiceAgentViewModel: ObservableObject {
         }
 
         guard glassesManager.isRegistered else {
-            ttsService.speak("Please connect your glasses first")
+            speakNotice("Please connect your glasses first")
             return
         }
 
@@ -1296,7 +1416,7 @@ final class VoiceAgentViewModel: ObservableObject {
         // Pick the live backend: OpenAI Realtime when OpenAI is the selected + configured backend,
         // otherwise Gemini Live (the default video provider for every other backend).
         guard let (service, label) = resolveLiveService() else {
-            ttsService.speak("Please configure your Gemini or OpenAI API key in settings")
+            speakNotice("Please configure your Gemini or OpenAI API key in settings")
             return
         }
         activeLiveService = service
@@ -1378,7 +1498,7 @@ final class VoiceAgentViewModel: ObservableObject {
         print("[VoiceAgent] ✓ Live video mode active - \(label) handling audio + video")
 
         // Announce to user
-        ttsService.speak("Live video mode active")
+        speakNotice("Live video mode active")
     }
 
     /// Start Grok Realtime voice mode (continuous multi-turn voice via WebSocket, audio-only — no camera/live video)
@@ -1477,7 +1597,7 @@ final class VoiceAgentViewModel: ObservableObject {
             await glassesManager.startStreaming()
         }
         guard glassesManager.isStreaming else {
-            ttsService.speak("I couldn't start the glasses camera")
+            speakNotice("I couldn't start the glasses camera")
             return
         }
 
@@ -1505,7 +1625,7 @@ final class VoiceAgentViewModel: ObservableObject {
         startWatchLoop()
 
         print("[VoiceAgent] ✓ Local live video mode active - watch loop + questions on latest frame")
-        ttsService.speak("Live video mode active, on device")
+        speakNotice("Live video mode active, on device")
     }
 
     /// Answer a spoken question in local live video mode using a fresh, settled glasses frame.
@@ -1915,13 +2035,14 @@ final class VoiceAgentViewModel: ObservableObject {
         }
 
         print("[VoiceAgent] Live video mode stopped")
-        ttsService.speak("Live video mode ended")
+        speakNotice("Live video mode ended")
     }
 
     /// Setup live backend callbacks for audio/transcription (Gemini Live or OpenAI Realtime)
     private func setupLiveVideoCallbacks(_ service: any LiveVideoService) {
-        // Audio from the model → playback
+        // The model audio uses the provider voice. Speak the answer text in the Settings voice instead.
         service.onAudioReceived = { [weak self] data in
+            guard StreamingVoicePolicy.shouldPlayModelAudio else { return }
             self?.audioPlayback.playAudio(data: data)
         }
 
@@ -1930,6 +2051,10 @@ final class VoiceAgentViewModel: ObservableObject {
             Task { @MainActor in
                 guard let self else { return }
                 self.userTranscript = text
+                if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                   self.ttsService.isSpeaking || NeuralSpeech.isAnySpeaking || self.ttsStreaming {
+                    self.stopStreamingReplySpeech()
+                }
 
                 // Stop-video is an urgent control command, so act on a streaming transcript as
                 // soon as the phrase is recognizable. Conversation resets still require finality.
@@ -1956,7 +2081,7 @@ final class VoiceAgentViewModel: ObservableObject {
 
         service.onOutputTranscription = { [weak self] text in
             Task { @MainActor in
-                self?.aiTranscript = text
+                self?.speakStreamingFragment(text)
             }
         }
 
@@ -1968,8 +2093,11 @@ final class VoiceAgentViewModel: ObservableObject {
                 // client never sees when the user stopped speaking — any perceived-latency
                 // number here would be fabricated. The count keeps live usage visible.
                 MetricsCollector.shared.count(liveTurnEvent)
+                self?.finishStreamingReply()
                 // History: persist this live-video exchange (transcript only, no frames).
                 self?.recordLiveTurn()
+                self?.streamingReply.interrupt()
+                self?.ignoreStreamingReply = false
             }
         }
 
@@ -2211,6 +2339,61 @@ final class VoiceAgentViewModel: ObservableObject {
         } else {
             ttsService.speak(text)
         }
+    }
+
+    /// Collect a streaming answer fragment and speak each finished sentence in the Settings voice.
+    private func speakStreamingFragment(_ fragment: String) {
+        guard !ignoreStreamingReply else { return }
+        streamingReply.ingest(fragment)
+        aiTranscript = streamingReply.text
+        let sentences = streamingReply.takeCompletedSentences()
+        guard !sentences.isEmpty else { return }
+        beginStreamingReplySpeechIfNeeded()
+        for sentence in sentences {
+            speakStreamedChunk(sentence)
+        }
+    }
+
+    /// Speak any leftover words and close the streamed reply.
+    private func finishStreamingReply() {
+        guard !ignoreStreamingReply else {
+            streamingReply.interrupt()
+            return
+        }
+        if let leftover = streamingReply.finish() {
+            beginStreamingReplySpeechIfNeeded()
+            speakStreamedChunk(leftover)
+        }
+        if ttsStreaming {
+            if let neuralTTS = streamingNeuralTTS {
+                neuralTTS.endStreaming()
+            } else {
+                ttsService.endStreaming()
+            }
+            ttsStreaming = false
+        }
+        streamingReply.interrupt()
+    }
+
+    private func beginStreamingReplySpeechIfNeeded() {
+        guard !ttsStreaming else { return }
+        ttsStreaming = true
+        streamingNeuralTTS = neuralTTS
+        if let neuralTTS = streamingNeuralTTS {
+            neuralTTS.beginStreaming()
+        } else {
+            ttsService.beginStreaming()
+        }
+    }
+
+    /// Stop the Settings-voice reply when the user talks over it.
+    private func stopStreamingReplySpeech() {
+        ignoreStreamingReply = true
+        streamingReply.interrupt()
+        ttsService.stop()
+        NeuralSpeech.stopAll()
+        ttsStreaming = false
+        audioPlayback.stop()
     }
 
     private func waitForSpeechToFinish(timeout: TimeInterval) async {

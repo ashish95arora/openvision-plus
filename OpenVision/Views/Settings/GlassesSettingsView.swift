@@ -73,7 +73,7 @@ struct GlassesSettingsView: View {
             } header: {
                 Text("Registration")
             } footer: {
-                Text("Registration opens the Meta AI app where you'll grant OpenVision access to your glasses.")
+                Text("Registration opens the Meta AI app where you'll grant Jarvis access to your glasses.")
             }
 
             // Device Status Section
@@ -200,7 +200,7 @@ struct GlassesSettingsView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This will disconnect your glasses from OpenVision. You'll need to re-register to use them again.")
+            Text("This will disconnect your glasses from Jarvis. You'll need to re-register to use them again.")
         }
         .alert("Error", isPresented: .constant(glassesManager.errorMessage != nil)) {
             Button("OK") {

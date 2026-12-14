@@ -70,6 +70,7 @@ final class SettingsManager: ObservableObject {
         }
         let merged = SettingsSecrets.merge(file: fileSettings, keychain: keychain)
         var initialSettings = merged.settings
+        initialSettings.wakeWord = WakePhraseRename.migrated(initialSettings.wakeWord)
         if initialSettings.relayURL.isEmpty, !Config.defaultRelayURL.isEmpty {
             initialSettings.relayURL = Config.defaultRelayURL
         }
