@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.15.0] - 2026-12-14
+
+### Changed
+- The app is named Jarvis. The wake phrase is Jarvis, and relay replies with no bot or with the default Elon bot are spoken as Jarvis. A different named bot still keeps its own name.
+- "Ask Jarvis" and "Tell Jarvis" stay in the local conversation instead of being sent as a bot command.
+
+### Fixed
+- Claiming Now Playing for AirPods controls no longer stops the microphone while listening still looks on. If the audio engine stops while Jarvis is listening, listening starts again.
+- Wake-word listening stays alive, and location is asked for only once.
+
 ### Added (web search)
 - **Keenable web search** (optional, off by default): Settings → Web Search → Search with Keenable. Runs after Tavily (if a key is set) and before DuckDuckGo, with a 3.5 s cap so the DuckDuckGo fallbacks still answer quickly. Works without a key; an optional Keenable key is stored in the Keychain like the others. The settings screen says that queries go to Keenable when it's on and links its data policy (#78)
 
