@@ -151,7 +151,9 @@ final class LocationHelper: NSObject, CLLocationManagerDelegate {
     func currentPlace() async -> (CLLocation?, String?) {
         let status = manager.authorizationStatus
         if status == .notDetermined {
-            manager.requestWhenInUseAuthorization()   // dialog now; this note saves without a place
+            Task { @MainActor in
+                LocationService.shared.requestPermission()
+            }
             return (nil, nil)
         }
         guard status == .authorizedWhenInUse || status == .authorizedAlways else { return (nil, nil) }

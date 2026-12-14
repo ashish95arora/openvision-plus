@@ -20,7 +20,7 @@ struct LocationSettingsView: View {
             } header: {
                 Text("Location")
             } footer: {
-                Text("When enabled, your current city/region and local time are injected into AI system prompts for context-aware responses.")
+                Text("Location is asked once. After Allow or Don’t Allow, Jarvis remembers that choice and does not ask again. Change the system permission later in the iPhone Settings app.")
             }
 
             Section {
@@ -31,11 +31,13 @@ struct LocationSettingsView: View {
                         .foregroundColor(permissionColor)
                 }
 
-                if authorizationStatus == .notDetermined {
+                if authorizationStatus == .notDetermined,
+                   !settingsManager.settings.locationPermissionPrompted {
                     Button("Request Location Permission") {
                         LocationService.shared.requestPermission()
                     }
-                } else if authorizationStatus == .denied || authorizationStatus == .restricted {
+                } else if authorizationStatus == .denied || authorizationStatus == .restricted
+                            || (authorizationStatus == .notDetermined && settingsManager.settings.locationPermissionPrompted) {
                     Link("Open Settings", destination: URL(string: UIApplication.openSettingsURLString)!)
                 }
             } header: {

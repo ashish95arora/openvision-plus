@@ -156,19 +156,45 @@ final class AudioSessionManager {
     /// routes output to the quiet earpiece — which is why phone-only audio was inaudible.
     /// `.allowBluetoothA2DP` still lets AirPods / other Bluetooth audio work when present.
     func configureForPhone() throws {
+        try configureForPhoneOrAirPods()
+    }
+
+    /// Idle listening route: iPhone mic, or AirPods when they are connected. Never selects the
+    /// glasses Bluetooth mic, even if the glasses are the current Bluetooth audio device.
+    func configureForPhoneOrAirPods() throws {
         try audioSession.setCategory(
             .playAndRecord,
             mode: .default,
-            options: [.defaultToSpeaker, .allowBluetoothA2DP]
+            options: [.defaultToSpeaker, .allowBluetoothA2DP, .allowBluetoothHFP, .mixWithOthers]
         )
         try audioSession.setActive(true)
-        // If still routed to the quiet earpiece (carried over from a glasses/voiceChat config),
-        // force the loud speaker — but leave AirPods / headphones alone if they're connected.
+
+        if let headset = preferredHeadsetInput() {
+            try audioSession.setPreferredInput(headset)
+            print("[AudioSession] Configured for headset mic: \(headset.portName) — route: \(currentRouteDescription)")
+        } else if let builtIn = audioSession.availableInputs?.first(where: { $0.portType == .builtInMic }) {
+            try audioSession.setPreferredInput(builtIn)
+            print("[AudioSession] Configured for phone mic — route: \(currentRouteDescription)")
+        } else {
+            print("[AudioSession] Configured for phone (no preferred input) — route: \(currentRouteDescription)")
+        }
+
         if audioSession.currentRoute.outputs.contains(where: { $0.portType == .builtInReceiver }) {
             try? audioSession.overrideOutputAudioPort(.speaker)
         }
         currentMode = .voiceChat
-        print("[AudioSession] Configured for phone (built-in mic + loud speaker)")
+    }
+
+    /// AirPods and other headsets, excluding Meta glasses HFP ports.
+    private func preferredHeadsetInput() -> AVAudioSessionPortDescription? {
+        (audioSession.availableInputs ?? []).first { input in
+            input.portType == .bluetoothHFP && !Self.isGlassesPortName(input.portName)
+        }
+    }
+
+    static func isGlassesPortName(_ name: String) -> Bool {
+        let lowered = name.lowercased()
+        return ["ray-ban", "rayban", "meta", "oakley", "glasses"].contains { lowered.contains($0) }
     }
 
     /// Find Bluetooth HFP input port
@@ -179,6 +205,13 @@ final class AudioSessionManager {
             }
         }
         return nil
+    }
+
+    /// True when the current input is a Meta glasses HFP port.
+    var isUsingGlassesInput: Bool {
+        audioSession.currentRoute.inputs.contains { input in
+            input.portType == .bluetoothHFP && Self.isGlassesPortName(input.portName)
+        }
     }
 
     /// Check if Bluetooth HFP is currently active

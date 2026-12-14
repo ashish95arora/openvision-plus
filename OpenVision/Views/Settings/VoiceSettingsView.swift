@@ -90,10 +90,19 @@ struct VoiceSettingsView: View {
                             .foregroundColor(.secondary)
                     }
                 }
+
+                Toggle(isOn: $settingsManager.settings.leaveGlassesFreeForMeta) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Leave glasses free for Hey Meta")
+                        Text("Idle listening uses the iPhone or AirPods")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                }
             } header: {
                 Text("Microphone")
             } footer: {
-                Text("When on, voice input uses the glasses' Bluetooth microphone for true hands-free use, and falls back to the phone mic automatically when the glasses aren't the audio device. Uses more battery. Turn off to always use the phone mic.")
+                Text("When Hey Meta coexistence is on, Jarvis waits for the wake word on the iPhone or AirPods and leaves the glasses mic to Meta. After the wake word, conversation can still use the glasses. Turn coexistence off to listen for the wake word on the glasses, which can block Hey Meta.")
             }
 
             // Meeting Notes Section

@@ -15,6 +15,7 @@ struct OpenVisionApp: App {
     // MARK: - App Storage
 
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
+    @Environment(\.scenePhase) private var scenePhase
 
     // MARK: - Initialization
 
@@ -61,6 +62,12 @@ struct OpenVisionApp: App {
             }
             .onOpenURL { url in
                 handleURL(url)
+            }
+            .onChange(of: scenePhase) { _, phase in
+                ListeningLifecycle.shared.handleScenePhase(phase)
+            }
+            .onAppear {
+                LocationService.shared.syncPermissionState()
             }
         }
     }

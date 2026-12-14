@@ -25,18 +25,61 @@ final class LocationService: NSObject, ObservableObject, CLLocationManagerDelega
         authorizationStatus = manager.authorizationStatus
     }
 
-    /// Request When-In-Use location permission.
+    /// Request When-In-Use location permission once. Later calls are ignored.
     func requestPermission() {
+        let decision = currentDecision()
+        apply(decision)
+        guard decision.shouldPrompt else { return }
         manager.requestWhenInUseAuthorization()
+    }
+
+    /// Sync the saved prompt flag and location toggle with the current system status.
+    func syncPermissionState() {
+        apply(currentDecision())
+    }
+
+    private func currentDecision() -> LocationPermissionDecision {
+        LocationPermissionPolicy.decide(
+            status: Self.authState(from: manager.authorizationStatus),
+            prompted: SettingsManager.shared.settings.locationPermissionPrompted
+        )
+    }
+
+    private func apply(_ decision: LocationPermissionDecision) {
+        var settings = SettingsManager.shared.settings
+        var changed = false
+        if decision.markPrompted, !settings.locationPermissionPrompted {
+            settings.locationPermissionPrompted = true
+            changed = true
+        }
+        if decision.disableLocationAwareness, settings.locationEnabled {
+            settings.locationEnabled = false
+            changed = true
+        }
+        if changed {
+            SettingsManager.shared.settings = settings
+        }
+    }
+
+    static func authState(from status: CLAuthorizationStatus) -> LocationAuthState {
+        switch status {
+        case .authorizedWhenInUse, .authorizedAlways: return .authorized
+        case .denied: return .denied
+        case .restricted: return .restricted
+        case .notDetermined: return .notDetermined
+        @unknown default: return .denied
+        }
     }
 
     /// Fetch current location, respecting the 10-minute cache.
     /// Returns the location string (city, region) for system prompt injection.
     func fetchLocationIfNeeded(force: Bool = false) async -> String {
+        syncPermissionState()
         let settings = SettingsManager.shared.settings
+        let decision = currentDecision()
 
         // Check if location is enabled
-        guard settings.locationEnabled else { return "" }
+        guard settings.locationEnabled, decision.canUseLocation else { return settings.cachedLocation }
 
         // Check cache (10 minutes = 600 seconds)
         let cacheAge = Date().timeIntervalSince(settings.lastLocationFetch)
@@ -55,14 +98,13 @@ final class LocationService: NSObject, ObservableObject, CLLocationManagerDelega
         isFetching = true
         defer { isFetching = false }
 
-        // Request authorization if needed
-        if authorizationStatus == .notDetermined {
+        // Request authorization only on the first undetermined ask.
+        if currentDecision().shouldPrompt {
             requestPermission()
-            // Wait briefly for the permission dialog
             try? await Task.sleep(nanoseconds: 1_000_000_000)
         }
 
-        guard authorizationStatus == .authorizedWhenInUse || authorizationStatus == .authorizedAlways else {
+        guard currentDecision().canUseLocation else {
             NSLog("[Location] Not authorized: %d", authorizationStatus.rawValue)
             return SettingsManager.shared.settings.cachedLocation
         }
@@ -137,6 +179,7 @@ final class LocationService: NSObject, ObservableObject, CLLocationManagerDelega
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         Task { @MainActor in
             self.authorizationStatus = manager.authorizationStatus
+            self.syncPermissionState()
         }
     }
 

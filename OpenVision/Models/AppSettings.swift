@@ -306,6 +306,9 @@ struct AppSettings: Codable, Equatable {
     /// Whether wake word detection is enabled (OpenClaw mode only)
     var wakeWordEnabled: Bool = true
 
+    /// When true, idle wake-word listening stays on the iPhone or AirPods so Hey Meta can keep the glasses.
+    var leaveGlassesFreeForMeta: Bool = true
+
     /// Play activation chime on wake word detection
     var playActivationSound: Bool = true
 
@@ -316,6 +319,9 @@ struct AppSettings: Codable, Equatable {
 
     /// Whether to inject current location into system prompts (default: ON)
     var locationEnabled: Bool = true
+
+    /// True after the one-time location permission prompt has been shown or resolved.
+    var locationPermissionPrompted: Bool = false
 
     /// Cached location string (city, region) for system prompt injection
     var cachedLocation: String = ""

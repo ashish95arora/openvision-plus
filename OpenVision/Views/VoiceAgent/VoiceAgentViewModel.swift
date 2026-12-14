@@ -132,10 +132,18 @@ final class VoiceAgentViewModel: ObservableObject {
         setupMeetingNotesCallbacks()
         preloadLocalModelIfNeeded()
 
-        // Start location service for location awareness
+        // Location permission is requested once. Later visits reuse the saved Allow/Don't Allow choice.
+        LocationService.shared.syncPermissionState()
         if settingsManager.settings.locationEnabled {
             LocationService.shared.requestPermission()
             Task { await LocationService.shared.fetchLocationIfNeeded() }
+        }
+
+        ListeningLifecycle.shared.rearm = { [weak self] in
+            self?.rearmWakeWordListening()
+        }
+        ListeningLifecycle.shared.onListeningPaused = { [weak self] message in
+            self?.errorMessage = message
         }
 
         // Setup Grok Realtime callbacks
@@ -155,9 +163,38 @@ final class VoiceAgentViewModel: ObservableObject {
     }
 
     func onDisappear() {
-        voiceCommandService.stopListening()
-        // Stop relay client when leaving the main screen
+        // Keep wake-word listening alive when leaving the Voice screen. Stopping here is what
+        // made the wake word die after a tab switch or a trip to Settings.
         relayClient.stopListening()
+    }
+
+    /// Re-arm wake-word listening after a tab change, backgrounding, or audio interruption.
+    func rearmWakeWordListening() {
+        guard !meetingNotes.isActive, !voiceCommandService.isSuspended else { return }
+        guard settingsManager.settings.wakeWordEnabled else { return }
+        guard voiceCommandService.authorizationStatus == .authorized else { return }
+
+        let phase: ListeningPhase = (isSessionActive || isLiveVideoMode) ? .conversation : .idle
+        applyPreferredAudioRoute(phase: phase)
+
+        if voiceCommandService.isListening {
+            isVoiceReady = true
+            if errorMessage == "Wake word is paused." { errorMessage = nil }
+            return
+        }
+
+        do {
+            try voiceCommandService.startListening()
+            if isSessionActive || isLiveVideoMode {
+                voiceCommandService.enterConversationMode()
+            }
+            isVoiceReady = true
+            if errorMessage == "Wake word is paused." { errorMessage = nil }
+            print("[VoiceAgent] Re-armed wake word listening")
+        } catch {
+            errorMessage = "Wake word is paused."
+            print("[VoiceAgent] Failed to re-arm listening: \(error)")
+        }
     }
 
     private func setupGrokRealtimeCallbacks() {
@@ -283,6 +320,7 @@ final class VoiceAgentViewModel: ObservableObject {
                 cancelPendingAnswer()
                 isSessionActive = false
                 agentState = .idle
+                applyPreferredAudioRoute(phase: .idle)
                 // Disconnect AI backend
                 Task {
                     switch settingsManager.settings.aiBackend {
@@ -435,20 +473,26 @@ final class VoiceAgentViewModel: ObservableObject {
     /// Attempting glasses is what makes iOS expose the HFP mic — so we try it directly rather than
     /// pre-checking availability (which can't see HFP until it's allowed). Returns true on glasses.
     @discardableResult
-    private func applyPreferredAudioRoute() -> Bool {
+    private func applyPreferredAudioRoute(phase: ListeningPhase? = nil) -> Bool {
+        let listeningPhase = phase ?? ((isSessionActive || isLiveVideoMode) ? .conversation : .idle)
+        let route = AudioRoutePolicy.route(
+            leaveGlassesFreeForMeta: settingsManager.settings.leaveGlassesFreeForMeta,
+            phase: listeningPhase,
+            glassesConnected: glassesManager.isRegistered,
+            preferGlassesMic: settingsManager.settings.preferGlassesMic,
+            cameraStreaming: glassesManager.isStreaming
+        )
+
         // Never pick the glasses HFP mic while the camera is streaming: video saturates the
         // Bluetooth link, so the SCO audio channel can't be serviced. configureForGlasses() can
         // still "succeed" in that state, but the mic is deaf — commands are never transcribed
         // (seen when recording starts the stream before a wake-word session). Phone mic instead.
-        if settingsManager.settings.preferGlassesMic, glassesManager.isRegistered,
-           !glassesManager.isStreaming,
+        if route == .glasses,
            (try? AudioSessionManager.shared.configureForGlasses()) == true {
             return true
         }
-        // Glasses mic off, glasses not connected as audio, or no HFP input available → phone.
-        // Loud speaker so spoken replies are audible (not the quiet earpiece).
-        print("[VoiceAgent] Using iPhone mic + speaker (glasses mic off or unavailable)")
-        try? AudioSessionManager.shared.configureForPhone()
+        print("[VoiceAgent] Using iPhone/AirPods mic (idle Hey Meta policy, glasses unavailable, or camera streaming)")
+        try? AudioSessionManager.shared.configureForPhoneOrAirPods()
         return false
     }
 
@@ -458,9 +502,20 @@ final class VoiceAgentViewModel: ObservableObject {
         // link, which the glasses render as a "Bluetooth connecting/closing" blip — heard on every
         // wake after the first (the route stays on HFP between sessions, so the re-config is pure
         // churn). Skipping it keeps SCO stable, so the wake chime plays cleanly each time.
-        if settingsManager.settings.preferGlassesMic, glassesManager.isRegistered,
-           !glassesManager.isStreaming,   // HFP is deaf while the camera streams — reconfigure to phone
+        let phase: ListeningPhase = (isSessionActive || isLiveVideoMode) ? .conversation : .idle
+        let desired = AudioRoutePolicy.route(
+            leaveGlassesFreeForMeta: settingsManager.settings.leaveGlassesFreeForMeta,
+            phase: phase,
+            glassesConnected: glassesManager.isRegistered,
+            preferGlassesMic: settingsManager.settings.preferGlassesMic,
+            cameraStreaming: glassesManager.isStreaming
+        )
+        if desired == .glasses,
            AudioSessionManager.shared.isBluetoothHFPActive, voiceCommandService.isListening {
+            return
+        }
+        if desired == .phoneOrAirPods, voiceCommandService.isListening,
+           !AudioSessionManager.shared.isUsingGlassesInput {
             return
         }
         let wasListening = voiceCommandService.isListening
@@ -522,7 +577,11 @@ final class VoiceAgentViewModel: ObservableObject {
         // Handle voice command service based on wake word setting
         if settingsManager.settings.wakeWordEnabled {
             // Exit conversation mode but keep listening for wake word
+            applyPreferredAudioRoute(phase: .idle)
             voiceCommandService.exitConversationMode()
+            if !voiceCommandService.isListening {
+                try? voiceCommandService.startListening()
+            }
         } else {
             // Wake word disabled - stop listening entirely to prevent
             // processing speech after session ends
