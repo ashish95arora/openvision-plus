@@ -53,6 +53,8 @@ final class AgentBridgeService: ObservableObject {
         let rawBot = String(rest[..<spaceIdx]).trimmingCharacters(in: .punctuationCharacters)
         let lowerBot = rawBot.lowercased()
         guard !lowerBot.isEmpty, !nonBotWords.contains(lowerBot) else { return nil }
+        // Jarvis is this app. "Ask Jarvis" and "Tell Jarvis" stay in the local conversation.
+        guard lowerBot != "jarvis" else { return nil }
 
         var message = String(rest[rest.index(after: spaceIdx)...]).trimmingCharacters(in: .whitespacesAndNewlines)
         if message.lowercased().hasPrefix("to ") {

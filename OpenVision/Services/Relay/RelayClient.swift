@@ -49,11 +49,11 @@ final class RelayClient: ObservableObject {
 
         var displayText: String {
             let botName: String
-            if let bot, !bot.isEmpty {
+            if let bot, !bot.isEmpty, bot.caseInsensitiveCompare("Elon") != .orderedSame {
                 botName = bot
             } else {
                 let suffix = channel.replacingOccurrences(of: "ios-openvision-", with: "")
-                botName = (suffix.isEmpty || suffix == "ios-openvision") ? "Elon" : suffix.capitalized
+                botName = (suffix.isEmpty || suffix == "ios-openvision") ? "Jarvis" : suffix.capitalized
             }
             return "\(botName) says: \(text)"
         }

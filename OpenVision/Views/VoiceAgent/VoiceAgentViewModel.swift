@@ -188,7 +188,12 @@ final class VoiceAgentViewModel: ObservableObject {
         let phase: ListeningPhase = (isSessionActive || isLiveVideoMode) ? .conversation : .idle
         applyPreferredAudioRoute(phase: phase)
 
+        // Claim Now Playing before the mic engine starts. The claim changes the
+        // audio session, and doing that after the engine is running stops it.
+        RemoteControlService.shared.refreshNowPlaying()
+
         if voiceCommandService.isListening {
+            voiceCommandService.recoverListeningIfEngineStopped()
             isVoiceReady = true
             if errorMessage == "Wake word is paused." { errorMessage = nil }
             return
@@ -201,7 +206,6 @@ final class VoiceAgentViewModel: ObservableObject {
             }
             isVoiceReady = true
             if errorMessage == "Wake word is paused." { errorMessage = nil }
-            RemoteControlService.shared.refreshNowPlaying()
             print("[VoiceAgent] Re-armed wake word listening")
         } catch {
             errorMessage = "Wake word is paused."
@@ -475,6 +479,7 @@ final class VoiceAgentViewModel: ObservableObject {
                     }
                     // Put in listening mode (not waiting for wake word)
                     voiceCommandService.enterConversationMode()
+                    voiceCommandService.recoverListeningIfEngineStopped()
                 } else {
                     errorMessage = "Speech recognition not authorized"
                 }
@@ -598,6 +603,7 @@ final class VoiceAgentViewModel: ObservableObject {
 
     private func handleAudioRouteChange() {
         RemoteControlService.shared.refreshNowPlaying()
+        voiceCommandService.recoverListeningIfEngineStopped()
         guard isSessionActive, pinnedConversationRoute == .airPods else { return }
         guard !AudioSessionManager.shared.isUsingHeadsetInput else { return }
         print("[VoiceAgent] AirPods disconnected — continuing on the phone")
@@ -1127,11 +1133,13 @@ final class VoiceAgentViewModel: ObservableObject {
 
         // Configure audio for glasses before starting to listen
         configureAudioForGlasses()
+        // Claim Now Playing before the mic engine starts. Doing it afterwards
+        // changes the audio session under a running engine and leaves the mic deaf.
+        RemoteControlService.shared.refreshNowPlaying()
 
         do {
             try voiceCommandService.startListening()
             isVoiceReady = true
-            RemoteControlService.shared.refreshNowPlaying()
             print("[VoiceAgent] Started wake word listening - READY")
         } catch {
             print("[VoiceAgent] Failed to start listening: \(error)")

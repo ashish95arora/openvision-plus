@@ -89,9 +89,13 @@ final class AgentBridgeTests: XCTestCase {
         XCTAssertEqual(politeElon?.bot, "Elon")
         XCTAssertEqual(politeElon?.message, "find me things to do tonight")
 
-        let askBot = AgentBridgeService.parseCommand("Ask Jarvis what is on my calendar")
-        XCTAssertEqual(askBot?.bot, "Jarvis")
-        XCTAssertEqual(askBot?.message, "what is on my calendar")
+        // Jarvis is this app. Asking Jarvis stays in the local conversation.
+        XCTAssertNil(AgentBridgeService.parseCommand("Ask Jarvis what is on my calendar"))
+        XCTAssertNil(AgentBridgeService.parseCommand("Can you tell Jarvis the weather"))
+
+        let askBot = AgentBridgeService.parseCommand("Ask Rent what is due")
+        XCTAssertEqual(askBot?.bot, "Rent")
+        XCTAssertEqual(askBot?.message, "what is due")
 
         // Normal questions must NOT be intercepted as bot commands
         XCTAssertNil(AgentBridgeService.parseCommand("Tell me the weather"))

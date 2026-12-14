@@ -99,6 +99,7 @@ final class VoiceCommandService: ObservableObject {
     // MARK: - Audio Engine
 
     private var audioEngine: AVAudioEngine?
+    private var engineConfigurationObserver: NSObjectProtocol?
 
     /// Throttle for the wake-word auto-restart. On some audio routes (notably the glasses'
     /// Bluetooth HFP mic) the recognizer finalizes immediately, and restarting with no delay
@@ -300,7 +301,32 @@ final class VoiceCommandService: ObservableObject {
 
         isListening = true
         state = isWakeWordEnabled ? .idle : .listening
+        observeEngineConfiguration()
         print("[VoiceCommand] Started listening - audio engine running")
+    }
+
+    /// Claiming Now Playing changes the audio session and can stop the mic engine
+    /// while `isListening` stays true. Restart recognition when that happens.
+    func recoverListeningIfEngineStopped() {
+        guard ListeningRecovery.shouldRestart(
+            isListening: isListening,
+            engineRunning: audioEngine?.isRunning == true
+        ) else { return }
+        print("[VoiceCommand] Mic engine stopped after an audio session change — restarting")
+        restartRecognition()
+    }
+
+    private func observeEngineConfiguration() {
+        guard engineConfigurationObserver == nil, let audioEngine else { return }
+        engineConfigurationObserver = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange,
+            object: audioEngine,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.recoverListeningIfEngineStopped()
+            }
+        }
     }
 
     /// Prime the recognizer for the wake phrase and short-phrase detection. `contextualStrings`
@@ -358,6 +384,10 @@ final class VoiceCommandService: ObservableObject {
 
     /// Stop listening
     func stopListening() {
+        if let engineConfigurationObserver {
+            NotificationCenter.default.removeObserver(engineConfigurationObserver)
+            self.engineConfigurationObserver = nil
+        }
         recognitionGeneration += 1   // orphan any in-flight callbacks from the dying task
         recognitionTask?.cancel()
         recognitionTask = nil

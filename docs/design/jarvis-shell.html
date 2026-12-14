@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Jarvis</title>
+  <style>
+    @font-face { font-family: "DM Sans"; src: url("fonts/dmsans-400.ttf") format("truetype"); font-weight: 400; font-display: swap; }
+    @font-face { font-family: "DM Sans"; src: url("fonts/dmsans-500.ttf") format("truetype"); font-weight: 500; font-display: swap; }
+    @font-face { font-family: "DM Sans"; src: url("fonts/dmsans-600.ttf") format("truetype"); font-weight: 600; font-display: swap; }
+    @font-face { font-family: "DM Sans"; src: url("fonts/dmsans-700.ttf") format("truetype"); font-weight: 700; font-display: swap; }
+
+    :root {
+      --ink: #161311;
+      --ink-soft: #5c564e;
+      --lime: #e3ff92;
+      --lime-deep: #c8ea62;
+      --lavender: #c4b6f4;
+      --peach: #f3b39a;
+      --cream: #f6f1e6;
+      --paper: #fffaf3;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--ink);
+      font-family: "DM Sans", sans-serif;
+      background:
+        radial-gradient(circle at 12% 18%, #f3b39a 0, transparent 28%),
+        radial-gradient(circle at 88% 12%, #c4b6f4 0, transparent 26%),
+        #e3ff92;
+      display: grid;
+      place-items: center;
+      padding: 28px 16px;
+    }
+
+    .phone {
+      width: 430px;
+      height: 860px;
+      border-radius: 46px;
+      overflow: hidden;
+      position: relative;
+      background: var(--cream);
+      box-shadow: 0 30px 70px rgba(40, 32, 18, 0.22);
+    }
+
+    .screen {
+      position: absolute;
+      inset: 0 0 92px;
+      display: none;
+      flex-direction: column;
+      padding: 28px 24px 16px;
+      animation: rise 420ms ease both;
+    }
+    .screen.on { display: flex; }
+    .screen.photo { padding: 0; }
+    .screen {
+      background:
+        radial-gradient(circle at 18% 8%, #f3b39a 0, transparent 34%),
+        radial-gradient(circle at 92% 4%, #c4b6f4 0, transparent 30%),
+        #f6f1e6;
+    }
+
+    h1, h2, p { margin: 0; }
+    h1 {
+      font-size: 46px;
+      line-height: 0.95;
+      letter-spacing: -0.04em;
+      font-weight: 600;
+    }
+    .lede { margin-top: 10px; color: var(--ink-soft); font-size: 16px; line-height: 1.35; }
+
+    .agent { position: relative; z-index: 4; align-self: flex-start; }
+    .agent-button {
+      appearance: none;
+      border: 0;
+      background: rgba(255, 250, 243, 0.82);
+      color: var(--ink);
+      border-radius: 999px;
+      padding: 8px 12px;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font: 500 15px "DM Sans", sans-serif;
+      cursor: pointer;
+      backdrop-filter: blur(12px);
+    }
+    .agent-button small { color: #6d5bd6; font-size: 13px; }
+    .agent-button .is { color: var(--ink-soft); font-size: 11px; font-weight: 500; }
+    .menu {
+      display: none;
+      position: absolute;
+      top: 46px;
+      left: 0;
+      width: 220px;
+      padding: 8px;
+      background: var(--paper);
+      border-radius: 20px;
+      box-shadow: 0 16px 40px rgba(22, 19, 17, 0.16);
+    }
+    .menu.on { display: grid; gap: 2px; }
+    .menu button {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      text-align: left;
+      padding: 10px 12px;
+      border-radius: 14px;
+      font: 500 15px "DM Sans", sans-serif;
+      cursor: pointer;
+    }
+    .menu button.on { background: var(--lime); }
+
+    .voice-wash { display: none; }
+    .voice-ui, .look-ui {
+      position: relative;
+      z-index: 1;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      padding: 28px 24px 18px;
+    }
+
+    .voice-copy { margin-top: 28px; color: var(--ink); }
+    .voice-copy p { margin-top: 8px; font-size: 16px; }
+
+    .stage {
+      flex: 1;
+      margin-top: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      padding-bottom: 28px;
+    }
+    .talk-orb {
+      appearance: none;
+      border: 0;
+      width: 156px;
+      height: 156px;
+      border-radius: 58% 42% 54% 46% / 46% 54% 46% 54%;
+      background: var(--ink);
+      color: var(--lime);
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      position: relative;
+      box-shadow:
+        0 0 0 16px rgba(227, 255, 146, 0.42),
+        0 16px 32px rgba(22, 19, 17, 0.16);
+      animation: breathe 2.8s ease-in-out infinite, morph 7s ease-in-out infinite;
+    }
+    .talk-orb svg { width: 42px; height: 42px; }
+    .talk-orb span {
+      position: absolute;
+      bottom: -26px;
+      color: var(--ink);
+      font-size: 13px;
+    }
+    .type-mini {
+      appearance: none;
+      border: 0;
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      background: rgba(255, 250, 243, 0.88);
+      color: var(--ink);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      position: absolute;
+      left: calc(50% - 146px);
+      top: 50%;
+      transform: translateY(-50%);
+      font: 600 18px "DM Sans", sans-serif;
+      letter-spacing: -0.04em;
+    }
+    .type-mini .caret {
+      display: inline-block;
+      width: 1.5px;
+      height: 16px;
+      margin-left: 1px;
+      background: currentColor;
+      animation: blink 1s steps(1) infinite;
+    }
+
+    .continue {
+      margin-top: auto;
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      width: 100%;
+      border: 0;
+      background: rgba(255, 250, 243, 0.78);
+      border-radius: 22px;
+      padding: 8px;
+      text-align: left;
+      cursor: pointer;
+      backdrop-filter: blur(10px);
+    }
+    .continue .thumb {
+      width: 64px;
+      height: 64px;
+      border-radius: 42% 58% 48% 52%;
+      background: linear-gradient(145deg, #c4b6f4, #f3b39a);
+      flex: none;
+    }
+    .continue strong { display: block; font-size: 16px; font-weight: 600; }
+    .continue small { color: var(--ink-soft); font-size: 13px; }
+
+    .chat {
+      display: none;
+      flex: 1;
+      flex-direction: column;
+      min-height: 0;
+    }
+    .screen.talking .voice-copy,
+    .screen.talking .stage,
+    .screen.talking .continue { display: none; }
+    .screen.talking .chat { display: flex; }
+    .screen.talking { color: var(--ink); }
+    .screen.talking .agent-button { background: rgba(22, 19, 17, 0.55); color: white; }
+    .screen.talking .agent-button small { color: var(--lime); }
+
+    .bubbles {
+      margin-top: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow: auto;
+    }
+    .bubble {
+      max-width: 86%;
+      padding: 12px 14px;
+      border-radius: 20px;
+      font-size: 16px;
+      line-height: 1.35;
+      animation: pop 380ms ease both;
+    }
+    .bubble.you { align-self: flex-end; background: var(--lime); color: var(--ink); }
+    .bubble.jarvis { align-self: flex-start; background: rgba(255, 250, 243, 0.92); color: var(--ink); }
+
+    .chat .talk-orb {
+      margin: auto auto 28px;
+      animation: none;
+      transition: transform 70ms linear, border-radius 90ms linear;
+    }
+
+    .typebox {
+      display: none;
+      margin-top: auto;
+      gap: 8px;
+      align-items: center;
+      background: rgba(255, 250, 243, 0.9);
+      border-radius: 999px;
+      padding: 8px 8px 8px 16px;
+    }
+    .typebox.on { display: flex; }
+    .screen.typing .stage, .screen.typing .continue { display: none; }
+    .typebox input {
+      flex: 1;
+      border: 0;
+      background: transparent;
+      font: 500 16px "DM Sans", sans-serif;
+      outline: none;
+    }
+    .typebox button {
+      border: 0;
+      background: var(--ink);
+      color: var(--lime);
+      border-radius: 999px;
+      padding: 10px 14px;
+      font: 600 14px "DM Sans", sans-serif;
+      cursor: pointer;
+    }
+
+    .look-ui { justify-content: space-between; }
+    .look-copy h1 { max-width: 9ch; }
+    .seen {
+      display: none;
+      background: rgba(255, 250, 243, 0.82);
+      color: var(--ink);
+      border-radius: 22px;
+      padding: 14px 16px;
+      margin-top: 22px;
+    }
+    .seen.on { display: block; animation: pop 380ms ease both; }
+    .look-stage {
+      margin-top: auto;
+      display: flex;
+      justify-content: center;
+      padding-bottom: 28px;
+    }
+    .look-btn { width: 156px; height: 156px; }
+
+    .list { margin-top: 18px; display: flex; flex-direction: column; gap: 10px; }
+    .card, .row {
+      appearance: none;
+      border: 0;
+      width: 100%;
+      text-align: left;
+      background: var(--paper);
+      border-radius: 22px;
+      padding: 16px;
+      color: inherit;
+      cursor: pointer;
+    }
+    .card:nth-child(2), .row:nth-child(2) { background: #efe8ff; }
+    .card strong, .row strong { display: block; font-size: 22px; font-weight: 600; letter-spacing: -0.03em; }
+    .card span, .row span { display: block; margin-top: 4px; color: var(--ink-soft); font-size: 14px; }
+
+    .setting {
+      appearance: none;
+      width: 100%;
+      border: 0;
+      background: transparent;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 16px 4px;
+      border-bottom: 1px solid rgba(22, 19, 17, 0.08);
+      font: 500 16px "DM Sans", sans-serif;
+      color: inherit;
+      text-align: left;
+    }
+    button.setting { cursor: pointer; }
+    .setting small { color: var(--ink-soft); font-size: 15px; }
+    .setting input, .setting select {
+      border: 0;
+      background: transparent;
+      color: var(--ink-soft);
+      font: 500 15px "DM Sans", sans-serif;
+      text-align: right;
+      outline: none;
+      max-width: 58%;
+    }
+    .setting input { min-width: 8ch; }
+    .setting select {
+      appearance: none;
+      padding-right: 16px;
+      background: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%235c564e' stroke-width='1.4'><path d='M2.5 4.5 6 8l3.5-3.5'/></svg>") right center / 12px no-repeat;
+      cursor: pointer;
+    }
+    .back {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      padding: 0;
+      margin-bottom: 14px;
+      font: 500 15px "DM Sans", sans-serif;
+      color: #6d5bd6;
+      cursor: pointer;
+      text-align: left;
+    }
+
+    .tabs {
+      position: absolute;
+      left: 0; right: 0; bottom: 0;
+      height: 92px;
+      padding: 10px 8px 18px;
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      background: rgba(255, 250, 243, 0.94);
+      backdrop-filter: blur(16px);
+    }
+    .tab {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: #8a8178;
+      font: 500 11px "DM Sans", sans-serif;
+      cursor: pointer;
+    }
+    .tab svg { display: block; width: 22px; height: 22px; margin: 0 auto 5px; transition: transform 220ms ease; }
+    .tab.on { color: var(--ink); }
+    .tab.on svg { transform: translateY(-2px) scale(1.08); }
+
+    @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+    @keyframes pop { from { opacity: 0; transform: translateY(8px) scale(0.98); } to { opacity: 1; transform: none; } }
+    @keyframes breathe { 50% { transform: scale(1.04); box-shadow: 0 0 0 16px rgba(227, 255, 146, 0.28); } }
+    @keyframes morph {
+      50% { border-radius: 44% 56% 48% 52% / 54% 44% 56% 46%; }
+    }
+    @keyframes blink { 50% { opacity: 0; } }
+
+    @media (prefers-reduced-motion: reduce) {
+      .talk-orb, .screen, .bubble, .seen, .type-mini .caret { animation: none; }
+    }
+
+    :focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+    ::selection { background: var(--lime-deep); }
+  </style>
+</head>
+<body>
+  <div class="phone">
+    <section class="screen photo on" id="voice">
+      <div class="voice-wash"></div>
+      <div class="voice-ui">
+        <div class="agent">
+          <button class="agent-button" id="agentButton" aria-haspopup="listbox" aria-expanded="false">
+            <span>Jarvis</span>
+            <small class="is">is</small>
+            <small id="providerName">Grok</small>
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg>
+          </button>
+          <div class="menu" id="providerMenu" role="listbox">
+            <button class="on" data-provider="Grok">Grok</button>
+            <button data-provider="OpenAI">OpenAI</button>
+            <button data-provider="Gemini Live">Gemini Live</button>
+            <button data-provider="Hermes">Hermes</button>
+            <button data-provider="OpenClaw">OpenClaw</button>
+            <button data-provider="Apple Intelligence">Apple Intelligence</button>
+            <button data-provider="Local (MLX)">Local (MLX)</button>
+          </div>
+        </div>
+
+        <div class="voice-copy">
+          <h1>Talk to me</h1>
+          <p>Jarvis is listening when you are.</p>
+        </div>
+
+        <div class="stage">
+          <button class="type-mini" id="typeOpen" aria-label="Type">Aa<span class="caret" aria-hidden="true"></span></button>
+          <button class="talk-orb" id="talkStart" aria-label="Talk">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="9" y="4" width="6" height="10" rx="3"/><path d="M6.5 11.5a5.5 5.5 0 0 0 11 0M12 17v3"/></svg>
+            <span>Talk</span>
+          </button>
+        </div>
+
+        <form class="typebox" id="typebox">
+          <input id="typed" placeholder="Ask Jarvis" autocomplete="off">
+          <button type="submit">Ask</button>
+        </form>
+
+        <button class="continue" data-tab="history">
+          <span class="thumb" aria-hidden="true"></span>
+          <span>
+            <strong>The cafe on Valencia</strong>
+            <small>Last conversation · 6 turns</small>
+          </span>
+        </button>
+
+        <div class="chat" id="chat">
+          <div class="bubbles" id="bubbles"></div>
+          <button class="talk-orb" id="stop" aria-label="Stop">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="9" y="4" width="6" height="10" rx="3"/><path d="M6.5 11.5a5.5 5.5 0 0 0 11 0M12 17v3"/></svg>
+            <span>Stop</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <section class="screen photo" id="look">
+      <div class="look-ui">
+        <div class="look-copy">
+          <h1>What should I look at?</h1>
+          <p class="lede">Point the glasses, then tap the button.</p>
+          <div class="seen" id="seen">A cafe counter. The board lists espresso, pour over, and today’s bread.</div>
+        </div>
+        <div class="look-stage">
+          <button class="talk-orb look-btn" id="lookNow" aria-label="Look">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 12c2.4-4.2 5.4-6.2 9-6.2S18.6 7.8 21 12c-2.4 4.2-5.4 6.2-9 6.2S5.4 16.2 3 12z"/><circle cx="12" cy="12" r="3"/></svg>
+            <span>Look</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <section class="screen" id="notes">
+      <h1>Notes</h1>
+      <p class="lede">Meetings Jarvis has written down.</p>
+      <div class="list">
+        <button class="card"><strong>Design review</strong><span>Today, 4:10 PM · 28 min</span></button>
+        <button class="card"><strong>Walk with Sam</strong><span>Yesterday · 16 min</span></button>
+      </div>
+    </section>
+
+    <section class="screen" id="history">
+      <h1>History</h1>
+      <p class="lede">Conversations you can continue.</p>
+      <div class="list">
+        <button class="card"><strong>The cafe on Valencia</strong><span>Today · 6 turns</span></button>
+        <button class="card"><strong>What the sign says</strong><span>Yesterday · 3 turns</span></button>
+      </div>
+    </section>
+
+    <section class="screen" id="settings">
+      <h1>Settings</h1>
+      <p class="lede">The choices you change often.</p>
+      <label class="setting"><span>Wake phrase</span><input id="wakeValue" value="Jarvis" aria-label="Wake phrase" autocomplete="off"></label>
+      <label class="setting"><span>Voice</span>
+        <select id="voiceChoice" aria-label="Voice">
+          <option>Ara</option>
+          <option>Rex</option>
+          <option>Sal</option>
+        </select>
+      </label>
+      <button class="setting" id="glassesRow"><span>Glasses</span><small id="glassesValue">Connected</small></button>
+      <div class="list">
+        <button class="row" data-tab="advanced"><strong>More</strong><span>Backends, voices, glasses, and tools</span></button>
+      </div>
+    </section>
+
+    <section class="screen" id="advanced">
+      <button class="back" data-tab="settings">Settings</button>
+      <h1>More</h1>
+      <div class="list">
+        <button class="card"><strong>AI</strong><span>Backend, search, instructions</span></button>
+        <button class="card"><strong>Voice</strong><span>Wake word, microphone, speech</span></button>
+        <button class="card"><strong>Glasses</strong><span>Camera, Hey Meta, connection</span></button>
+        <button class="card"><strong>Tools</strong><span>Location, documents, meetings</span></button>
+      </div>
+    </section>
+
+    <nav class="tabs">
+      <button class="tab on" data-tab="voice">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="9" y="4" width="6" height="10" rx="3"/><path d="M6.5 11.5a5.5 5.5 0 0 0 11 0M12 17v3"/></svg>
+        Voice
+      </button>
+      <button class="tab" data-tab="look">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 12c2.4-4.2 5.4-6.2 9-6.2S18.6 7.8 21 12c-2.4 4.2-5.4 6.2-9 6.2S5.4 16.2 3 12z"/><circle cx="12" cy="12" r="3"/></svg>
+        Look
+      </button>
+      <button class="tab" data-tab="notes">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M7 4h10v16H7z"/><path d="M10 8h4M10 12h4M10 16h3"/></svg>
+        Notes
+      </button>
+      <button class="tab" data-tab="history">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 6h14v12H5z"/><path d="M8 10h8M8 14h5"/></svg>
+        History
+      </button>
+      <button class="tab" data-tab="settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="1.8" fill="currentColor"/><circle cx="15" cy="12" r="1.8" fill="currentColor"/><circle cx="8" cy="17" r="1.8" fill="currentColor"/></svg>
+        Settings
+      </button>
+    </nav>
+  </div>
+
+  <script>
+    const voice = document.getElementById("voice");
+    const screens = [...document.querySelectorAll(".screen")];
+    const tabs = [...document.querySelectorAll(".tab")];
+    const menu = document.getElementById("providerMenu");
+    const agentButton = document.getElementById("agentButton");
+    const providerName = document.getElementById("providerName");
+    const typebox = document.getElementById("typebox");
+    const bubbles = document.getElementById("bubbles");
+    const liveOrb = document.getElementById("stop");
+
+    let analyser = null;
+    let audioCtx = null;
+    let micStream = null;
+    let levels = new Uint8Array(32);
+    let talking = false;
+    let raf = 0;
+
+    function show(id) {
+      screens.forEach((screen) => screen.classList.toggle("on", screen.id === id));
+      tabs.forEach((tab) => tab.classList.toggle("on", tab.dataset.tab === id || (id === "advanced" && tab.dataset.tab === "settings")));
+      menu.classList.remove("on");
+      agentButton.setAttribute("aria-expanded", "false");
+      if (id !== "voice") stopTalk(false);
+    }
+
+    function addBubble(text, who) {
+      const bubble = document.createElement("p");
+      bubble.className = "bubble " + who;
+      bubble.textContent = text;
+      bubbles.appendChild(bubble);
+      bubbles.scrollTop = bubbles.scrollHeight;
+    }
+
+    async function hear() {
+      if (analyser || !navigator.mediaDevices) return;
+      try {
+        micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        audioCtx = new AudioContext();
+        analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 64;
+        audioCtx.createMediaStreamSource(micStream).connect(analyser);
+        levels = new Uint8Array(analyser.frequencyBinCount);
+      } catch (error) {
+        analyser = null;
+      }
+    }
+
+    function paintEq(now) {
+      if (!talking) return;
+      if (analyser) analyser.getByteFrequencyData(levels);
+      let energy = 0;
+      for (let index = 0; index < 12; index += 1) {
+        const live = analyser ? levels[index + 1] / 255 : 0;
+        const speech = 0.22 + 0.78 * Math.abs(Math.sin(now / 170 + index * 0.7)) * Math.abs(Math.sin(now / 390));
+        energy += analyser ? Math.max(live, 0.08) : speech;
+      }
+      energy /= 12;
+      const wobble = Math.sin(now / 220) * energy * 8;
+      liveOrb.style.transform = "scale(" + (1 + energy * 0.18).toFixed(3) + ")";
+      liveOrb.style.borderRadius = (52 + wobble).toFixed(1) + "% " + (48 - wobble).toFixed(1) + "% " + (46 + energy * 10).toFixed(1) + "% " + (54 - energy * 8).toFixed(1) + "% / " + (48 + energy * 8).toFixed(1) + "% " + (52 - wobble).toFixed(1) + "% " + (50 + wobble).toFixed(1) + "% " + (46 + energy * 6).toFixed(1) + "%";
+      raf = requestAnimationFrame(paintEq);
+    }
+
+    function startTalk(prompt, reply) {
+      show("voice");
+      voice.classList.remove("typing");
+      typebox.classList.remove("on");
+      voice.classList.add("talking");
+      bubbles.innerHTML = "";
+      addBubble(prompt, "you");
+      window.setTimeout(() => addBubble(reply, "jarvis"), 700);
+      talking = true;
+      hear();
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(paintEq);
+    }
+
+    function stopTalk(reset) {
+      talking = false;
+      cancelAnimationFrame(raf);
+      voice.classList.remove("talking", "typing");
+      typebox.classList.remove("on");
+      if (micStream) {
+        micStream.getTracks().forEach((track) => track.stop());
+        micStream = null;
+      }
+      if (audioCtx) {
+        audioCtx.close();
+        audioCtx = null;
+      }
+      analyser = null;
+      liveOrb.style.transform = "";
+      liveOrb.style.borderRadius = "";
+      if (reset) bubbles.innerHTML = "";
+    }
+
+    agentButton.addEventListener("click", () => {
+      const open = !menu.classList.contains("on");
+      menu.classList.toggle("on", open);
+      agentButton.setAttribute("aria-expanded", open ? "true" : "false");
+    });
+    menu.querySelectorAll("button").forEach((button) => {
+      button.addEventListener("click", () => {
+        menu.querySelectorAll("button").forEach((item) => item.classList.toggle("on", item === button));
+        providerName.textContent = button.dataset.provider;
+        menu.classList.remove("on");
+        agentButton.setAttribute("aria-expanded", "false");
+      });
+    });
+
+    document.getElementById("glassesRow").addEventListener("click", () => {
+      const value = document.getElementById("glassesValue");
+      value.textContent = value.textContent === "Connected" ? "Not connected" : "Connected";
+    });
+    document.getElementById("wakeValue").addEventListener("change", (event) => {
+      if (!event.target.value.trim()) event.target.value = "Jarvis";
+    });
+
+    tabs.forEach((tab) => tab.addEventListener("click", () => show(tab.dataset.tab)));
+    document.querySelectorAll("[data-tab]").forEach((button) => {
+      if (button.classList.contains("tab")) return;
+      button.addEventListener("click", () => show(button.dataset.tab));
+    });
+
+    document.getElementById("talkStart").addEventListener("click", () => {
+      startTalk("What is in front of me?", "The cafe is open. The board says espresso and today’s bread.");
+    });
+    document.getElementById("stop").addEventListener("click", () => stopTalk(true));
+    document.getElementById("typeOpen").addEventListener("click", () => {
+      voice.classList.add("typing");
+      typebox.classList.add("on");
+      document.getElementById("typed").focus();
+    });
+    typebox.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const text = document.getElementById("typed").value.trim() || "What can I see?";
+      startTalk(text, "The sign says the cafe closes at six.");
+    });
+    document.getElementById("lookNow").addEventListener("click", () => {
+      document.getElementById("seen").classList.add("on");
+    });
+  </script>
+</body>
+</html>
